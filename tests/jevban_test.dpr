@@ -435,17 +435,18 @@ begin
 end;
 
 procedure TestSignatures;
+const
+  LExpect: array[0..14] of Integer = (
+    0, 0, 0, 0,          { googlebot, a visitor, a 404 }
+    10, 10, 6, 6,        { .env, .git, wp-config.php.bak, phpmyadmin }
+    10, 10, 20, 10, 6,   { thinkphp, traversal, sqli + sqlmap, jndi, binary }
+    10, 3);              { .env from localhost, wp-login }
 var
   S: TSignatureSet;
   Lines: TStringList;
   E: TAccessEntry;
   Tags: TStringList;
   I, LScore: Integer;
-  LExpect: array[0..14] of Integer = (
-    0, 0, 0, 0,          { googlebot, a visitor, a 404 }
-    10, 10, 6, 6,        { .env, .git, wp-config.php.bak, phpmyadmin }
-    10, 10, 20, 10, 6,   { thinkphp, traversal, sqli + sqlmap, jndi, binary }
-    10, 3);              { .env from localhost, wp-login }
 
   function MinScore(AIdx: Integer): Integer;
   begin
@@ -620,7 +621,7 @@ begin
   finally
     D.Free;
   end;
-  D := GetJSON('"é😀"');
+  D := GetJSON('"\u00e9\ud83d\ude00"');
   Check(D.AsString = #$C3#$A9#$F0#$9F#$98#$80, 'json: \u escapes become UTF-8 bytes');
   D.Free;
   D := TJSONString.Create(#1'"'#$C3#$A9);

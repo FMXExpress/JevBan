@@ -15,11 +15,16 @@ uses
   SysUtils, Ban.Compat;
 
 type
+  { named: Delphi does not assign between two separately declared "array of" types }
+  TStrMapKeys = array of string;
+  TStrMapValues = array of TObject;
+  TStrMapHashes = array of QWord;
+
   TStrMap = class
   private
-    FKeys: array of string;
-    FValues: array of TObject;
-    FHashes: array of QWord;   { 0 = empty slot }
+    FKeys: TStrMapKeys;
+    FValues: TStrMapValues;
+    FHashes: TStrMapHashes;   { 0 = empty slot }
     FCount, FMask: Integer;
     FOwns: Boolean;
     function Slot(const AKey: string; AHash: QWord): Integer;
@@ -122,9 +127,9 @@ end;
 
 procedure TStrMap.Grow;
 var
-  LKeys: array of string;
-  LValues: array of TObject;
-  LHashes: array of QWord;
+  LKeys: TStrMapKeys;
+  LValues: TStrMapValues;
+  LHashes: TStrMapHashes;
   I, J, N: Integer;
 begin
   LKeys := FKeys;

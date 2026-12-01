@@ -195,13 +195,15 @@ end;
 procedure LlamaLoad(const ADir: string);
 var
   LName, LPath, LMissing: string;
+  LNames: TStringArray;
   H, LLlama: TLibHandle;
   LoadAll: TGgmlLoadAll;
 
-  procedure Bind(var AProc; const ASym: string);
+  { AProc: the address of a procedure variable (@@llama_x) }
+  procedure Bind(AProc: PPointer; const ASym: string);
   begin
-    Pointer(AProc) := GetProcedureAddress(LLlama, ASym);
-    if Pointer(AProc) = nil then
+    AProc^ := GetProcedureAddress(LLlama, ASym);
+    if AProc^ = nil then
       LMissing := LMissing + ' ' + ASym;
   end;
 
@@ -213,7 +215,8 @@ begin
       'use mode = rules or a hosted provider');
   LlamaMaskFpu;
   LLlama := NilHandle;
-  for LName in LlamaLibNames do
+  LNames := LlamaLibNames;
+  for LName in LNames do
   begin
     if ADir <> '' then
       LPath := IncludeTrailingPathDelimiter(ADir) + LName
@@ -223,7 +226,7 @@ begin
     if H = NilHandle then
     begin
       { a static or merged build only ships libllama }
-      if LName <> LlamaLibNames[High(LlamaLibNames)] then
+      if LName <> LNames[High(LNames)] then
         Continue;
       raise Exception.CreateFmt('cannot load %s (%s)', [LPath, GetLoadErrorStr]);
     end;
@@ -232,23 +235,23 @@ begin
     LLlama := H;
   end;
   LMissing := '';
-  Bind(llama_backend_init, 'llama_backend_init');
-  Bind(llama_log_set, 'llama_log_set');
-  Bind(llama_model_default_params, 'llama_model_default_params');
-  Bind(llama_context_default_params, 'llama_context_default_params');
-  Bind(llama_model_load_from_file, 'llama_model_load_from_file');
-  Bind(llama_model_free, 'llama_model_free');
-  Bind(llama_init_from_model, 'llama_init_from_model');
-  Bind(llama_free, 'llama_free');
-  Bind(llama_model_get_vocab, 'llama_model_get_vocab');
-  Bind(llama_model_desc, 'llama_model_desc');
-  Bind(llama_vocab_n_tokens, 'llama_vocab_n_tokens');
-  Bind(llama_tokenize, 'llama_tokenize');
-  Bind(llama_batch_get_one, 'llama_batch_get_one');
-  Bind(llama_decode, 'llama_decode');
-  Bind(llama_get_memory, 'llama_get_memory');
-  Bind(llama_memory_clear, 'llama_memory_clear');
-  Bind(llama_get_logits_ith, 'llama_get_logits_ith');
+  Bind(@@llama_backend_init, 'llama_backend_init');
+  Bind(@@llama_log_set, 'llama_log_set');
+  Bind(@@llama_model_default_params, 'llama_model_default_params');
+  Bind(@@llama_context_default_params, 'llama_context_default_params');
+  Bind(@@llama_model_load_from_file, 'llama_model_load_from_file');
+  Bind(@@llama_model_free, 'llama_model_free');
+  Bind(@@llama_init_from_model, 'llama_init_from_model');
+  Bind(@@llama_free, 'llama_free');
+  Bind(@@llama_model_get_vocab, 'llama_model_get_vocab');
+  Bind(@@llama_model_desc, 'llama_model_desc');
+  Bind(@@llama_vocab_n_tokens, 'llama_vocab_n_tokens');
+  Bind(@@llama_tokenize, 'llama_tokenize');
+  Bind(@@llama_batch_get_one, 'llama_batch_get_one');
+  Bind(@@llama_decode, 'llama_decode');
+  Bind(@@llama_get_memory, 'llama_get_memory');
+  Bind(@@llama_memory_clear, 'llama_memory_clear');
+  Bind(@@llama_get_logits_ith, 'llama_get_logits_ith');
   if LMissing <> '' then
     raise Exception.Create('llama.cpp library is not ' + LLAMA_TAG + '-compatible, missing:' + LMissing);
   (* a build with GGML_BACKEND_DL ships one CPU library per instruction set

@@ -72,12 +72,15 @@ type
      shell and a firewall tool takes 30-40 ms (ufw and firewalld far more),
      which in a ban storm of thousands of addresses stalled reading for
      minutes. Jobs queued meanwhile go to the firewall in one batch *)
+  { named: Delphi does not assign between two separately declared "array of" types }
+  TActionJobs = array of TActionJob;
+
   TActionWorker = class(TThread)
   private
     FAction: TBanAction;
     FLock: TCriticalSection;
     FWake: TEvent;
-    FJobs: array of TActionJob;
+    FJobs: TActionJobs;
     FCount: Integer;
     FBusy: Boolean;
     procedure RunJobs(const AJobs: array of TActionJob; ACount: Integer);
@@ -627,7 +630,7 @@ end;
 
 procedure TActionWorker.Execute;
 var
-  LJobs: array of TActionJob;
+  LJobs: TActionJobs;
   N: Integer;
 begin
   repeat

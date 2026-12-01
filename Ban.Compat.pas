@@ -36,6 +36,8 @@ const
 function GetTickCount64: UInt64;
 function DefaultFormatSettings: TFormatSettings;
 function LocalTimeToUniversal(const ALocal: TDateTime): TDateTime;
+{ Free Pascal's: a new file name in the temporary folder }
+function GetTempFileName: string;
 { Free Pascal's three-argument form }
 function BoolToStr(B: Boolean; const ATrue, AFalse: string): string; overload;
 {$ENDIF}
@@ -75,7 +77,7 @@ implementation
 
 {$IFNDEF FPC}
 uses
-  {$IFDEF MSWINDOWS}Winapi.Windows,{$ENDIF} System.DateUtils;
+  {$IFDEF MSWINDOWS}Winapi.Windows,{$ENDIF} System.DateUtils, System.IOUtils;
 
 function GetTickCount64: UInt64;
 begin
@@ -85,6 +87,11 @@ end;
 function DefaultFormatSettings: TFormatSettings;
 begin
   Result := FormatSettings;
+end;
+
+function GetTempFileName: string;
+begin
+  Result := System.IOUtils.TPath.GetTempFileName;
 end;
 
 function BoolToStr(B: Boolean; const ATrue, AFalse: string): string;

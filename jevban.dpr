@@ -23,6 +23,7 @@ var
   Lines: TStringList;
   Line: string;
   Stopping: Boolean = False;
+  Stopped: Boolean = False;   { the daemon loop has saved its bans and run actionstop }
 
 {$IFDEF UNIX}
 procedure OnSignal(ASig: cint); cdecl;
@@ -43,13 +44,24 @@ begin
   FpSignal(SIGHUP, signalhandler(SIG_IGN));
 end;
 {$ELSE}
-{ Ctrl+C, Ctrl+Break, closing the console, logoff, shutdown: the same clean stop }
+(* Ctrl+C, Ctrl+Break, closing the console, logoff, shutdown: the same clean
+   stop. For the last three Windows ends the process as soon as this returns,
+   so it waits (Windows allows about 5 s) for the main loop to finish *)
 function OnConsoleCtrl(ACtrlType: DWORD): BOOL; stdcall;
+var
+  I: Integer;
 begin
-  if Stopping then
+  if Stopping and ((ACtrlType = CTRL_C_EVENT) or (ACtrlType = CTRL_BREAK_EVENT)) then
     ExitProcess(130);
   Stopping := True;
   DeciderAbort := True;
+  if (ACtrlType = CTRL_CLOSE_EVENT) or (ACtrlType = CTRL_LOGOFF_EVENT) or (ACtrlType = CTRL_SHUTDOWN_EVENT) then
+    for I := 1 to 45 do
+    begin
+      if Stopped then
+        Break;
+      Sleep(100);
+    end;
   Result := True;
 end;
 
@@ -189,6 +201,7 @@ begin
   end;
   Engine.Log('stopping: ' + Engine.Summary);
   Engine.Stop;
+  Stopped := True;
 end;
 
 begin
