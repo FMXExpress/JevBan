@@ -608,7 +608,7 @@ To install a source build, copy the contents of `build/` (the binary, `badpaths.
 
 | File | Purpose |
 |---|---|
-| `jevban.lpr` | Main loop, signals, `--test` and `--eval` |
+| `jevban.dpr` | Main loop, signals, `--test` and `--eval` |
 | `Ban.Config.pas` | `jevban.ini`, command line, provider presets |
 | `Ban.Tail.pas` | `tail -F` with rotation and wildcards |
 | `Ban.Apache.pas` | Access-log parser and decoding |

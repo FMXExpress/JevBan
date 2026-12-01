@@ -33,12 +33,12 @@ unit Ban.Engine;
    rules still ban and expired bans are still lifted. --test and --eval ask
    inline, so a replay is deterministic. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Math, Contnrs, SyncObjs, fpjson, jsonparser,
+  SysUtils, Ban.Compat, Classes, Math, Contnrs, SyncObjs, Ban.Json,
   Ban.Net, Ban.Hash, Ban.Apache, Ban.LogFormats, Ban.Digest, Ban.Cloudflare, Ban.Signatures, Ban.BadPaths, Ban.Jev, Ban.Local, Ban.Firewall, Ban.Config;
 
 const
@@ -157,7 +157,7 @@ type
     FDecider: TDecider;
     FLock: TCriticalSection;
     FTodo, FDone: TList;
-    FWake: TEventObject;
+    FWake: TEvent;
   protected
     procedure Execute; override;
   public
@@ -395,7 +395,7 @@ begin
   FLock := TCriticalSection.Create;
   FTodo := TList.Create;
   FDone := TList.Create;
-  FWake := TEventObject.Create(nil, False, False, '');
+  FWake := TEvent.Create(nil, False, False, '');
   inherited Create(False);
 end;
 
@@ -592,7 +592,7 @@ begin
     if FLog <> nil then
     begin
       LLine := LLine + LineEnding;
-      FLog.WriteBuffer(LLine[1], Length(LLine));
+      WriteStreamStr(FLog, LLine);
     end;
   finally
     FLogLock.Leave;
@@ -1622,7 +1622,7 @@ begin
       end;
     LRoot.Add('model', LObj);
     LText.Text := LRoot.FormatJSON;
-    LText.SaveToFile(AJsonFile);
+    SaveLines(LText, AJsonFile);
   finally
     LText.Free;
     LRoot.Free;
@@ -1884,7 +1884,7 @@ begin
     Exit;
   LText := TStringList.Create;
   try
-    LText.LoadFromFile(FCfg.StateFile);
+    LoadLines(LText, FCfg.StateFile);
     try
       LData := GetJSON(LText.Text);
     except
@@ -1955,7 +1955,7 @@ begin
     try
       ForceDirectories(ExtractFileDir(ExpandFileName(FCfg.StateFile)));
       LTmp := FCfg.StateFile + '.tmp';
-      LText.SaveToFile(LTmp);
+      SaveLines(LText, LTmp);
       if not RenameFile(LTmp, FCfg.StateFile) then
       begin
         DeleteFile(FCfg.StateFile);

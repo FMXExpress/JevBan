@@ -29,12 +29,12 @@ unit Ban.Jev;
    state, never into a question; the readout is a single option letter, so
    the worst a crafted line can do is argue for a lower probability. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Math, StrUtils, fpjson, jsonparser, DateUtils;
+  SysUtils, Ban.Compat, Classes, Math, StrUtils, Ban.Json, DateUtils;
 
 type
   { one client in a batch: the inputs, then the answer }

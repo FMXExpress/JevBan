@@ -19,12 +19,12 @@ unit Ban.Cloudflare;
    Cloudflare being unreachable never stops jevban: the error is logged and
    the next batch tries again. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Math, DateUtils, fpjson, jsonparser, Ban.Net;
+  SysUtils, Ban.Compat, Classes, Math, DateUtils, Ban.Json, Ban.Net;
 
 type
   TCfLogProc = procedure(const AMsg: string) of object;

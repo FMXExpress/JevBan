@@ -12,12 +12,12 @@ unit Ban.Signatures;
    field: url (decoded path + query), request (the logged request line),
    agent (User-Agent), any (url + agent + referer); '#' starts a comment. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, RegExpr, Ban.Apache, Ban.Hash;
+  SysUtils, Ban.Compat, Classes, {$IFDEF FPC}RegExpr{$ELSE}System.RegularExpressions{$ENDIF}, Ban.Apache, Ban.Hash;
 
 type
   TSigField = (sfUrl, sfRequest, sfAgent, sfAny);
@@ -26,8 +26,10 @@ type
     Tag: string;
     Weight: Integer;
     Field: TSigField;
-    Re: TRegExpr;
+    { patterns are written for both engines: Free Pascal's TRegExpr and Delphi's PCRE }
+    Re: {$IFDEF FPC}TRegExpr{$ELSE}TRegEx{$ENDIF};
     destructor Destroy; override;
+    function Matches(const AText: string): Boolean;
   end;
 
   { which rules matched one field value: bit I = rule I }
@@ -63,8 +65,19 @@ implementation
 
 destructor TSignature.Destroy;
 begin
+  {$IFDEF FPC}
   Re.Free;
+  {$ENDIF}
   inherited Destroy;
+end;
+
+function TSignature.Matches(const AText: string): Boolean;
+begin
+  {$IFDEF FPC}
+  Result := Re.Exec(AText);
+  {$ELSE}
+  Result := Re.IsMatch(AText);
+  {$ENDIF}
 end;
 
 constructor TSignatureSet.Create(ABuiltin: Boolean);
@@ -178,11 +191,15 @@ begin
   LSig.Tag := ATag;
   LSig.Weight := AWeight;
   LSig.Field := AField;
-  LSig.Re := TRegExpr.Create;
   try
+    {$IFDEF FPC}
+    LSig.Re := TRegExpr.Create;
     LSig.Re.ModifierI := True;
     LSig.Re.Expression := ARegex;
     LSig.Re.Compile;
+    {$ELSE}
+    LSig.Re := TRegEx.Create(ARegex, [roIgnoreCase, roCompiled]);
+    {$ENDIF}
   except
     on E: Exception do
     begin
@@ -217,7 +234,7 @@ var
 begin
   LLines := TStringList.Create;
   try
-    LLines.LoadFromFile(AFile);
+    LoadLines(LLines, AFile);
     for LNum := 0 to LLines.Count - 1 do
     begin
       LLine := Trim(StringReplace(LLines[LNum], #9, ' ', [rfReplaceAll]));
@@ -269,7 +286,7 @@ begin
   for I := 0 to FItems.Count - 1 do
   begin
     LSig := TSignature(FItems[I]);
-    if (LSig.Field = AField) and LSig.Re.Exec(AText) then
+    if (LSig.Field = AField) and LSig.Matches(AText) then
       Result.Bits[I shr 6] := Result.Bits[I shr 6] or (QWord(1) shl (I and 63));
   end;
   if LCache then

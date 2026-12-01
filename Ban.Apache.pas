@@ -9,12 +9,12 @@ unit Ban.Apache;
    text (safe to log and to show a model), Decoded is what the attacker
    actually sent, URL-decoded, for the signatures. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, DateUtils, Ban.Net;
+  SysUtils, Ban.Compat, Classes, DateUtils, Ban.Net;
 
 type
   TAccessEntry = record
@@ -251,7 +251,7 @@ begin
     else
       Result[N + 1] := '\';
       Result[N + 2] := 'x';
-      Result[N + 3] := CHex[Ord(C) shr 4];
+      Result[N + 3] := CHex[(Ord(C) shr 4) and 15];   { and 15: a Delphi Char can be above #255 }
       Result[N + 4] := CHex[Ord(C) and 15];
       Inc(N, 4);
     end;
@@ -316,7 +316,7 @@ var
   P, LTime, N: Integer;
 
   { the token's text; a quoted one without its quotes (what Unquote gave) }
-  function Text(AIdx: Integer): string; inline;
+  function Text(AIdx: Integer): string; {$IFDEF FPC}inline;{$ENDIF}
   begin
     Result := Copy(ALine, LTok[AIdx].Start, LTok[AIdx].Len);
   end;

@@ -7,12 +7,12 @@ unit Ban.Hash;
    short probe chains); FNV-1a hashing. Keys are any length, values are
    objects, freed by the map when OwnsObjects is set. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils;
+  SysUtils, Ban.Compat;
 
 type
   TStrMap = class
@@ -45,6 +45,9 @@ function HashStr(const S: string): QWord;
 
 implementation
 
+{ FNV-1a wraps around by design: no overflow or range checks in here }
+{$IFOPT Q+}{$DEFINE BAN_HASH_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE BAN_HASH_R}{$R-}{$ENDIF}
 function HashStr(const S: string): QWord;
 var
   I: Integer;
@@ -53,13 +56,13 @@ begin
   for I := 1 to Length(S) do
   begin
     Result := Result xor Ord(S[I]);
-    {$PUSH}{$Q-}{$R-}
     Result := Result * QWord($100000001B3);
-    {$POP}
   end;
   if Result = 0 then
     Result := 1;
 end;
+{$IFDEF BAN_HASH_Q}{$Q+}{$ENDIF}
+{$IFDEF BAN_HASH_R}{$R+}{$ENDIF}
 
 constructor TStrMap.Create(AOwnsObjects: Boolean; ACapacity: Integer);
 var

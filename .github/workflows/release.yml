@@ -137,8 +137,8 @@ jobs:
       - name: Build and test
         run: |
           mkdir -p build/units
-          "$FPC" -O2 -Sh -vewn -FUbuild/units -obuild/jevban.exe jevban.lpr
-          "$FPC" -O2 -Sh -vewn -Fu. -FUbuild/units -obuild/jevban_test.exe tests/jevban_test.lpr
+          "$FPC" -O2 -Sh -vewn -FUbuild/units -obuild/jevban.exe jevban.dpr
+          "$FPC" -O2 -Sh -vewn -Fu. -Fi. -FUbuild/units -obuild/jevban_test.exe tests/jevban_test.dpr
           cp tests/sample_access.log data/badpaths.txt build/
           ./build/jevban_test.exe
           ./build/jevban.exe --version | grep -F "jevban $VERSION"

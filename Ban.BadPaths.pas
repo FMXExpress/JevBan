@@ -14,12 +14,12 @@ unit Ban.BadPaths;
    Ban.Apache decoded \xhh and %hh (twice), lowercased, without the query
    string, with // and /./ collapsed and no trailing slash. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Math, Ban.Hash;
+  SysUtils, Ban.Compat, Classes, Math, Ban.Hash;
 
 type
   TBkChild = record
@@ -289,7 +289,7 @@ var
 begin
   LLines := TStringList.Create;
   try
-    LLines.LoadFromFile(AFile);
+    LoadLines(LLines, AFile);
     for LLine in LLines do
       if (Trim(LLine) <> '') and (Trim(LLine)[1] <> '#') then
         Add(LLine);

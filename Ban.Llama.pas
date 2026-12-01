@@ -7,20 +7,33 @@ unit Ban.Llama;
 
    Record layouts are copied from memagent's Mem.Llama, which pins them to
    LLAMA_TAG and checks them against the sizes the C compiler reported; the
-   release ships libraries built from that tag. *)
+   release ships libraries built from that tag.
 
-{$mode delphi}{$H+}
-{$packrecords C}
+   64-bit only: the layouts below are the 64-bit ones, and a model does not
+   fit in a 32-bit process anyway. A 32-bit build compiles, and LlamaLoad
+   refuses with a message (the rules and hosted deciders still work). *)
+
+{$I jevban.inc}
+{$IFDEF FPC}
+  {$packrecords C}
+{$ELSE}
+  {$ALIGN 8}{$MINENUMSIZE 4}
+{$ENDIF}
 
 interface
 
 uses
-  SysUtils, Math, DynLibs, ctypes;
+  SysUtils, Ban.Compat, Math, {$IFDEF FPC}DynLibs, ctypes{$ELSE}Winapi.Windows{$ENDIF};
 
 const
   LLAMA_TAG = 'b11985';
 
 type
+  {$IFNDEF FPC}
+  csize_t = NativeUInt;
+  TLibHandle = HMODULE;
+  PInt32 = ^Int32;
+  {$ENDIF}
   PLlamaModel = Pointer;
   PLlamaContext = Pointer;
   PLlamaVocab = Pointer;
@@ -130,6 +143,26 @@ function LlamaLibNames: TStringArray;
 
 implementation
 
+{$IFNDEF FPC}
+const
+  NilHandle = 0;
+
+function GetProcedureAddress(AHandle: TLibHandle; const AName: string): Pointer;
+begin
+  Result := GetProcAddress(AHandle, PChar(AName));
+end;
+
+function LoadLibrary(const APath: string): TLibHandle;
+begin
+  Result := Winapi.Windows.LoadLibrary(PChar(APath));
+end;
+
+function GetLoadErrorStr: string;
+begin
+  Result := SysErrorMessage(GetLastError);
+end;
+{$ENDIF}
+
 var
   GHandles: array of TLibHandle;
   GLoaded: Boolean;
@@ -147,9 +180,11 @@ begin
   {$endif}
 end;
 
-{$if (SizeOf(TLlamaModelParams) <> 80) or (SizeOf(TLlamaContextParams) <> 168) or (SizeOf(TLlamaBatch) <> 56)}
-  {$error Ban.Llama record layout does not match llama.h}
-{$endif}
+{$IF SizeOf(Pointer) = 8}
+{$IF (SizeOf(TLlamaModelParams) <> 80) or (SizeOf(TLlamaContextParams) <> 168) or (SizeOf(TLlamaBatch) <> 56)}
+  {$MESSAGE ERROR 'Ban.Llama record layout does not match llama.h'}
+{$IFEND}
+{$IFEND}
 
 procedure LlamaMaskFpu;
 begin
@@ -173,6 +208,9 @@ var
 begin
   if GLoaded then
     Exit;
+  if SizeOf(Pointer) <> 8 then
+    raise Exception.Create('local models need the 64-bit jevban (a model does not fit in a 32-bit process); ' +
+      'use mode = rules or a hosted provider');
   LlamaMaskFpu;
   LLlama := NilHandle;
   for LName in LlamaLibNames do
@@ -223,7 +261,7 @@ begin
     if Assigned(LoadAll) then
     begin
       if ADir <> '' then
-        LoadAll(PAnsiChar(AnsiString(ExcludeTrailingPathDelimiter(ADir))))
+        LoadAll(PAnsiChar(PathToUtf8(ExcludeTrailingPathDelimiter(ADir))))
       else
         LoadAll(nil);
       Break;

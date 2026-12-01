@@ -18,12 +18,12 @@ unit Ban.Local;
    raw logits give the same p). Each client is its own prompt with only its
    own requests in the state. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Math, DateUtils, Ban.Jev, Ban.Llama;
+  SysUtils, Ban.Compat, Classes, Math, DateUtils, Ban.Jev, Ban.Llama;
 
 type
   TDoubleArray = array of Double;
@@ -227,7 +227,7 @@ begin
 end;
 {$ELSE}
 begin
-  Result := Max(1, Integer(GetCPUCount));
+  Result := Max(1, Integer({$IFDEF FPC}GetCPUCount{$ELSE}CPUCount{$ENDIF}));
 end;
 {$ENDIF}
 
@@ -235,7 +235,7 @@ procedure QuietLog(ALevel: Int32; AText: PAnsiChar; AUserData: Pointer); cdecl;
 begin
   { GGML_LOG_LEVEL_ERROR = 4; the rest is load chatter }
   if (ALevel = 4) and (AText <> nil) then
-    Write(StdErr, '[llama] ', AText);
+    Write(ErrOutput, '[llama] ', AText);
 end;
 
 { TLocalJudge }
@@ -258,7 +258,7 @@ begin
   llama_backend_init;
   MP := llama_model_default_params();
   MP.n_gpu_layers := AGpuLayers;
-  FModel := llama_model_load_from_file(PAnsiChar(AnsiString(AModelPath)), MP);
+  FModel := llama_model_load_from_file(PAnsiChar(PathToUtf8(AModelPath)), MP);
   if FModel = nil then
     raise Exception.CreateFmt('llama.cpp could not load %s (JEVBAN_LLAMA_DEBUG=1 shows why)', [AModelPath]);
   FVocab := llama_model_get_vocab(FModel);
@@ -294,7 +294,7 @@ begin
   end;
   FillChar(LBuf, SizeOf(LBuf), 0);
   llama_model_desc(FModel, @LBuf[0], SizeOf(LBuf) - 1);
-  FDesc := Format('local %s (%s, %d threads)', [ExtractFileName(AModelPath), string(PAnsiChar(@LBuf[0])), AThreads]);
+  FDesc := Format('local %s (%s, %d threads)', [ExtractFileName(AModelPath), PAnsiToStr(PAnsiChar(@LBuf[0])), AThreads]);
 end;
 
 destructor TLocalJudge.Destroy;
@@ -314,14 +314,16 @@ end;
 function TLocalJudge.Tokenize(const AText: string; ASpecial: Boolean): TLlamaTokens;
 var
   N: Integer;
+  LRaw: RawByteString;
 begin
   Result := nil;
+  LRaw := StrToRaw(AText);
   SetLength(Result, Length(AText) + 16);
-  N := llama_tokenize(FVocab, PAnsiChar(AText), Length(AText), @Result[0], Length(Result), False, ASpecial);
+  N := llama_tokenize(FVocab, PAnsiChar(LRaw), Length(LRaw), @Result[0], Length(Result), False, ASpecial);
   if N < 0 then
   begin
     SetLength(Result, -N);
-    N := llama_tokenize(FVocab, PAnsiChar(AText), Length(AText), @Result[0], Length(Result), False, ASpecial);
+    N := llama_tokenize(FVocab, PAnsiChar(LRaw), Length(LRaw), @Result[0], Length(Result), False, ASpecial);
   end;
   if N < 0 then
     raise Exception.Create('tokenize failed');
@@ -394,7 +396,7 @@ begin
   Inc(PromptTokens, Length(LTokens));
   Inc(PromptMs, MilliSecondsBetween(Now, LStart));
   if GetEnvironmentVariable('JEVBAN_PROFILE') = '1' then
-    WriteLn(StdErr, Format('[profile] prompt %d tokens, %d ms', [Length(LTokens), MilliSecondsBetween(Now, LStart)]));
+    WriteLn(ErrOutput, Format('[profile] prompt %d tokens, %d ms', [Length(LTokens), MilliSecondsBetween(Now, LStart)]));
 end;
 
 function TLocalJudge.StateJson(AItem: TJevItem): string;

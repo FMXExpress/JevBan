@@ -12,12 +12,12 @@ unit Ban.Firewall;
    address to a fail2ban jail), netsh (Windows), none (log only). Any of the
    four commands set in the config replaces the preset's. *)
 
-{$mode delphi}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, Process, SyncObjs, Ban.Net, Ban.Cloudflare;
+  SysUtils, Ban.Compat, Classes, {$IFDEF FPC}Process{$ELSE}Winapi.Windows{$ENDIF}, SyncObjs, Ban.Net, Ban.Cloudflare;
 
 type
   TLogProc = procedure(const AMsg: string) of object;
@@ -242,6 +242,92 @@ begin
   Result := StringReplace(Result, '<bantime>', IntToStr(ABanSecs), [rfReplaceAll]);
 end;
 
+{$IFNDEF FPC}
+(* runs ACmdLine with no window, its stdout and stderr together into AOutput
+   (bytes, one per Char); raises when it cannot be started *)
+procedure RunHidden(const ACmdLine: string; out AOutput: string; out AExitCode: Cardinal);
+var
+  LSa: TSecurityAttributes;
+  LRead, LWrite: THandle;
+  LSi: TStartupInfo;
+  LPi: TProcessInformation;
+  LBuf: array[0..4095] of Byte;
+  LGot: DWORD;
+  LCmd: string;
+  LOk: Boolean;
+begin
+  AOutput := '';
+  AExitCode := 0;
+  LSa.nLength := SizeOf(LSa);
+  LSa.lpSecurityDescriptor := nil;
+  LSa.bInheritHandle := True;
+  if not CreatePipe(LRead, LWrite, @LSa, 0) then
+    RaiseLastOSError;
+  try
+    SetHandleInformation(LRead, HANDLE_FLAG_INHERIT, 0);
+    FillChar(LSi, SizeOf(LSi), 0);
+    LSi.cb := SizeOf(LSi);
+    LSi.dwFlags := STARTF_USESTDHANDLES or STARTF_USESHOWWINDOW;
+    LSi.wShowWindow := SW_HIDE;
+    LSi.hStdInput := 0;
+    LSi.hStdOutput := LWrite;
+    LSi.hStdError := LWrite;
+    LCmd := ACmdLine;
+    UniqueString(LCmd);   { CreateProcessW may write to the command line }
+    FillChar(LPi, SizeOf(LPi), 0);
+    LOk := CreateProcess(nil, PChar(LCmd), nil, nil, True, CREATE_NO_WINDOW, nil, nil, LSi, LPi);
+    { only the child holds the write end now: ReadFile ends when it exits }
+    CloseHandle(LWrite);
+    LWrite := 0;
+    if not LOk then
+      RaiseLastOSError;
+    try
+      while ReadFile(LRead, LBuf, SizeOf(LBuf), LGot, nil) and (LGot > 0) do
+        AOutput := AOutput + BytesToStr(LBuf, LGot);
+      WaitForSingleObject(LPi.hProcess, INFINITE);
+      GetExitCodeProcess(LPi.hProcess, AExitCode);
+    finally
+      CloseHandle(LPi.hThread);
+      CloseHandle(LPi.hProcess);
+    end;
+  finally
+    if LWrite <> 0 then
+      CloseHandle(LWrite);
+    CloseHandle(LRead);
+  end;
+end;
+
+function TBanAction.Run(const ACmd: string; AQuiet: Boolean): Boolean;
+var
+  LShell, LText: string;
+  LCode: Cardinal;
+begin
+  if ACmd = '' then
+    Exit(True);
+  if DryRun then
+  begin
+    Say('[dry-run] ' + ACmd);
+    Exit(True);
+  end;
+  LShell := GetEnvironmentVariable('COMSPEC');
+  if LShell = '' then
+    LShell := 'cmd.exe';
+  try
+    { /s: cmd takes off the outer quotes and runs the rest as it is }
+    RunHidden('"' + LShell + '" /s /c "' + ACmd + '"', LText, LCode);
+  except
+    on E: Exception do
+    begin
+      Say(Format('action failed to start: %s (%s)', [ACmd, E.Message]));
+      Exit(False);
+    end;
+  end;
+  Result := LCode = 0;
+  if not Result and not AQuiet then
+    Say(Format('action exit %d: %s%s', [LCode, ACmd,
+      StringReplace(StringReplace(' | ' + Trim(LText), #13#10, ' | ', [rfReplaceAll]), #10, ' | ', [rfReplaceAll])]));
+end;
+{$ELSE}
 function TBanAction.Run(const ACmd: string; AQuiet: Boolean): Boolean;
 var
   LProc: TProcess;
@@ -288,6 +374,7 @@ begin
     LProc.Free;
   end;
 end;
+{$ENDIF}
 
 procedure TBanAction.RunLifecycle(const ACmd, AWhat: string);
 var
