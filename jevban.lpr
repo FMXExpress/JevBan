@@ -7,7 +7,7 @@ program jevban;
    whether that client is attacking, and hands the ones that are to the
    firewall (iptables, nftables, ufw, firewalld, a fail2ban jail, netsh). *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 uses
   {$IFDEF UNIX}cthreads, BaseUnix,{$ENDIF}

@@ -9,7 +9,7 @@ unit Ban.Apache;
    text (safe to log and to show a model), Decoded is what the attacker
    actually sent, URL-decoded, for the signatures. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

@@ -14,7 +14,7 @@ unit Ban.BadPaths;
    Ban.Apache decoded \xhh and %hh (twice), lowercased, without the query
    string, with // and /./ collapsed and no trailing slash. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

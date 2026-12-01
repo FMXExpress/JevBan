@@ -33,7 +33,7 @@ unit Ban.Engine;
    rules still ban and expired bans are still lifted. --test and --eval ask
    inline, so a replay is deterministic. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 
@@ -515,7 +515,7 @@ begin
   FEvalCats.OwnsObjects := True;
   FEvalStart := Now;
   FStrikeCap := -1;
-  FAction := TBanAction.Create(@Log);
+  FAction := TBanAction.Create(Log);
   FLogLock := TCriticalSection.Create;
   FAction.Kind := FCfg.ActionType;
   FAction.Name := FCfg.ActionName;
@@ -529,7 +529,7 @@ begin
   FAction.ApplyPreset;
   if FCfg.CfAccount <> '' then
   begin
-    FAction.Cloudflare := TCloudflare.Create(@Log);
+    FAction.Cloudflare := TCloudflare.Create(Log);
     FAction.Cloudflare.AccountId := FCfg.CfAccount;
     FAction.Cloudflare.Token := FCfg.CfToken;
     FAction.Cloudflare.ListName := FCfg.CfList;
@@ -1406,7 +1406,7 @@ begin
   end
   else if FCfg.Mode = 'local' then
   try
-    LPath := EnsureLocalModel(FCfg.LocalModel, FCfg.ModelDir, @Log);
+    LPath := EnsureLocalModel(FCfg.LocalModel, FCfg.ModelDir, Log);
     Log('loading ' + LPath);
     LLocal := TLocalJudge.Create(LPath, FCfg.LlamaLibDir, FCfg.Threads, FCfg.GpuLayers, FCfg.CtxTokens);
     LLocal.Site := FCfg.Site;

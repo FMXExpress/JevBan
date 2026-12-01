@@ -29,7 +29,7 @@ unit Ban.Jev;
    state, never into a question; the readout is a single option letter, so
    the worst a crafted line can do is argue for a lower probability. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

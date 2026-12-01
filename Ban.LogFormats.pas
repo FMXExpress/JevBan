@@ -17,7 +17,7 @@ unit Ban.LogFormats;
    Every value is escaped as Apache escapes "%r" (ApacheEscape), so the rest of
    jevban never sees a raw quote or control byte. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

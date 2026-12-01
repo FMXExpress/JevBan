@@ -18,7 +18,7 @@ unit Ban.Local;
    raw logits give the same p). Each client is its own prompt with only its
    own requests in the state. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

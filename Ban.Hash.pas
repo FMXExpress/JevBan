@@ -7,7 +7,7 @@ unit Ban.Hash;
    short probe chains); FNV-1a hashing. Keys are any length, values are
    objects, freed by the map when OwnsObjects is set. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

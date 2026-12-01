@@ -6,7 +6,7 @@ unit Ban.Config;
    /etc/jevban/jevban.ini, jevban.ini next to the executable; none at all is
    fine (the defaults below). *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

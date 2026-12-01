@@ -9,7 +9,7 @@ unit Ban.Llama;
    LLAMA_TAG and checks them against the sizes the C compiler reported; the
    release ships libraries built from that tag. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 {$packrecords C}
 
 interface

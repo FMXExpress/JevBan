@@ -20,7 +20,7 @@ unit Ban.Https;
    On Windows, put libssl-3-x64.dll and libcrypto-3-x64.dll next to
    jevban.exe, with cacert.pem for the trusted roots (the installer does). *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 
@@ -132,11 +132,11 @@ begin
   if not InitSSLInterface then
     raise EInOutError.Create('OpenSSL is not available (need libssl 1.1 or 3; on Windows ' +
       'libssl-3-x64.dll + libcrypto-3-x64.dll next to the executable)');
-  Pointer(GSslSet1Host) := GetProcedureAddress(SSLLibHandle, 'SSL_set1_host');
-  Pointer(GCtxDefaultPaths) := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_set_default_verify_paths');
-  Pointer(GCtxLoadVerify) := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_load_verify_locations');
-  Pointer(GErrString) := GetProcedureAddress(SSLUtilHandle, 'ERR_error_string_n');
-  if (GSslSet1Host = nil) or (GCtxDefaultPaths = nil) then
+  @GSslSet1Host := GetProcedureAddress(SSLLibHandle, 'SSL_set1_host');
+  @GCtxDefaultPaths := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_set_default_verify_paths');
+  @GCtxLoadVerify := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_load_verify_locations');
+  @GErrString := GetProcedureAddress(SSLUtilHandle, 'ERR_error_string_n');
+  if not Assigned(GSslSet1Host) or not Assigned(GCtxDefaultPaths) then
     raise EInOutError.Create('OpenSSL is too old for hostname verification (need 1.1.0 or newer)');
   GSslReady := True;
 end;
@@ -147,7 +147,7 @@ var
   LErr: culong;
 begin
   LErr := ErrGetError;
-  if (LErr = 0) or (GErrString = nil) then
+  if (LErr = 0) or not Assigned(GErrString) then
     Exit('');
   GErrString(LErr, @LBuf[0], SizeOf(LBuf));
   Result := string(PAnsiChar(@LBuf[0]));
@@ -209,7 +209,7 @@ begin
   (* Windows has no OpenSSL CA store: a release ships cacert.pem (Mozilla's
      roots, from curl.se) next to the executable *)
   LBundle := AnsiString(ExtractFilePath(ParamStr(0)) + 'cacert.pem');
-  if FileExists(LBundle) and (GCtxLoadVerify <> nil) and
+  if FileExists(LBundle) and Assigned(GCtxLoadVerify) and
      (GCtxLoadVerify(FCtx.CTX, PAnsiChar(LBundle), nil) <> 1) then
     Fail('could not load ' + LBundle);
   FCtx.SetVerify(SSL_VERIFY_PEER, nil);
@@ -273,7 +273,7 @@ begin
   FClient := TFPHTTPClient.Create(nil);
   FClient.AllowRedirect := False;   { followed in Get, so each hop gets a handler for its host }
   FClient.AddHeader('User-Agent', 'jevban/1.0');
-  FClient.OnGetSocketHandler := @GetHandler;
+  FClient.OnGetSocketHandler := GetHandler;
   LProxy := GetEnvironmentVariable('HTTPS_PROXY');
   if LProxy = '' then
     LProxy := GetEnvironmentVariable('https_proxy');
@@ -385,7 +385,7 @@ begin
   if AVerbose then
   begin
     FLastReport := GetTickCount64;
-    FClient.OnDataReceived := @Progress;
+    FClient.OnDataReceived := Progress;
   end;
   for LHop := 0 to 10 do
   begin

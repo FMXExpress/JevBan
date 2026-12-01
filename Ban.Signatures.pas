@@ -12,7 +12,7 @@ unit Ban.Signatures;
    field: url (decoded path + query), request (the logged request line),
    agent (User-Agent), any (url + agent + referer); '#' starts a comment. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 
@@ -97,7 +97,7 @@ begin
   AddRule(10, sfAny, 'log4shell', '\$\{(jndi|env|lower|upper|sys|java|::-)');
   AddRule(10, sfUrl, 'shell-inject', '(;|\||`|\$\(|&&)\s*(wget|curl|sh|bash|nc|ncat|chmod|busybox|tftp|' +
     'echo|cat|rm|perl|python|id|whoami|uname|hostname|ifconfig|ping)\b');
-  { template injection probes: {{7*7}}, ${7*7}, <%= 7*7 %>, {{config}} and friends }
+  (* template injection probes: {{7*7}}, ${7*7}, <%= 7*7 %>, {{config}} and friends *)
   AddRule(10, sfUrl, 'template-inject', '(\{\{\s*\d+\s*\*\s*\d+\s*\}\}|\$\{\s*\d+\s*\*\s*\d+\s*\}|' +
     '<%=\s*\d+\s*\*\s*\d+\s*%>|\{\{[^}]*(phpversion|config|self\.|__class__|request\.|_self\.env)[^}]*\}\})');
   AddRule(10, sfUrl, 'php-rce', '(allow_url_include|auto_prepend_file|php://(input|filter)|data://text|' +

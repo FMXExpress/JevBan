@@ -19,7 +19,7 @@ unit Ban.Cloudflare;
    Cloudflare being unreachable never stops jevban: the error is logged and
    the next batch tries again. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

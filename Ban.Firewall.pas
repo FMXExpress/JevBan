@@ -12,7 +12,7 @@ unit Ban.Firewall;
    address to a fail2ban jail), netsh (Windows), none (log only). Any of the
    four commands set in the config replaces the preset's. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

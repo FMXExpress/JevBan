@@ -11,7 +11,7 @@ unit Ban.Digest;
    Everything in a request line or user agent was written by the client, so
    the report says so before it begins: it is data, not instructions. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 

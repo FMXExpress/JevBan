@@ -4,7 +4,7 @@ program jevban_test;
    signatures, and the Jev request/response shapes. Exit code 1 on any
    failure. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 uses
   SysUtils, Classes, Math, fpjson, jsonparser,

@@ -13,7 +13,7 @@ unit Ban.Tail;
    line's Objects[] entry), so files with different columns can be followed
    together. Opening at the end, the last header before it is looked up. *)
 
-{$mode objfpc}{$H+}
+{$mode delphi}{$H+}
 
 interface
 
