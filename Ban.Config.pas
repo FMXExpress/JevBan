@@ -6,12 +6,12 @@ unit Ban.Config;
    /etc/jevban/jevban.ini, jevban.ini next to the executable; none at all is
    fine (the defaults below). *)
 
-{$I jevban.inc}
+{$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, Ban.Compat, Classes, Math, IniFiles, {$IFDEF UNIX}BaseUnix,{$ENDIF} Ban.Net;
+  SysUtils, Classes, Math, IniFiles, {$IFDEF UNIX}BaseUnix,{$ENDIF} Ban.Net;
 
 type
   TBanConfig = class
@@ -340,44 +340,6 @@ begin
   Result := ADest.Count;
 end;
 
-(* the config file as an ini. In Delphi its bytes are read as they are (one
-   byte per Char, as all text in jevban; see Ban.Compat), not decoded with
-   the Windows code page, and a UTF-8 byte order mark is skipped *)
-function OpenIni(const AFile: string): TMemIniFile;
-{$IFNDEF FPC}
-var
-  LText: string;
-  LLines: TStringList;
-{$ENDIF}
-begin
-  {$IFDEF FPC}
-  Result := TMemIniFile.Create(AFile);
-  {$ELSE}
-  Result := TMemIniFile.Create('');
-  if AFile = '' then
-    Exit;
-  LLines := TStringList.Create;
-  try
-    LText := ReadFileStr(AFile);
-    if Copy(LText, 1, 3) = #$EF#$BB#$BF then
-      Delete(LText, 1, 3);
-    LLines.Text := LText;
-    Result.SetStrings(LLines);
-  finally
-    LLines.Free;
-  end;
-  {$ENDIF}
-end;
-
-{ a file name from the ini (see BytesToPath), or ADefault when the key is not there }
-function IniPath(AIni: TMemIniFile; const ASection, AKey, ADefault: string): string;
-begin
-  if AIni.ValueExists(ASection, AKey) then
-    Result := BytesToPath(AIni.ReadString(ASection, AKey, ''))
-  else
-    Result := ADefault;
-end;
-
 function TBanConfig.Load: Boolean;
 var
   I: Integer;
@@ -397,8 +359,12 @@ var
 
   { probabilities are written 0.85 whatever the locale }
   function F(const AKey: string; ADef: Double): Double;
+  var
+    LFmt: TFormatSettings;
   begin
-    Result := StrToFloatDef(Trim(LIni.ReadString('decider', AKey, '')), ADef, InvariantFormat);
+    LFmt := DefaultFormatSettings;
+    LFmt.DecimalSeparator := '.';
+    Result := StrToFloatDef(Trim(LIni.ReadString('decider', AKey, '')), ADef, LFmt);
   end;
 
 begin
@@ -495,13 +461,13 @@ begin
     else if not FileExists(ConfigFile) then
       raise EArgumentException.CreateFmt('config file %s not found', [ConfigFile]);
 
-    LIni := OpenIni(ConfigFile);   { '' = empty, all defaults }
+    LIni := TMemIniFile.Create(ConfigFile);   { '' = empty, all defaults }
     try
-      SplitList(BytesToPath(LIni.ReadString('jevban', 'logpath', '')), LogPaths);
+      SplitList(LIni.ReadString('jevban', 'logpath', ''), LogPaths);
       FromStart := LIni.ReadBool('jevban', 'from_start', FromStart);
       PollMs := LIni.ReadInteger('jevban', 'poll_ms', PollMs);
-      StateFile := IniPath(LIni, 'jevban', 'statefile', StateFile);
-      LogFile := IniPath(LIni, 'jevban', 'logfile', LogFile);
+      StateFile := LIni.ReadString('jevban', 'statefile', StateFile);
+      LogFile := LIni.ReadString('jevban', 'logfile', LogFile);
       IgnoreIpText := LIni.ReadString('jevban', 'ignoreip', IgnoreIpText);
       Behind := LowerCase(Trim(LIni.ReadString('jevban', 'behind', Behind)));
       CfAccount := Trim(LIni.ReadString('cloudflare', 'account_id', CfAccount));
@@ -526,7 +492,7 @@ begin
       ScanWindow := LIni.ReadInteger('jevban', 'scan_window', ScanWindow);
       ProbeFiles := LIni.ReadInteger('jevban', 'probe_files', ProbeFiles);
       ProbeWindow := LIni.ReadInteger('jevban', 'probe_window', ProbeWindow);
-      SignatureFile := IniPath(LIni, 'jevban', 'signatures', SignatureFile);
+      SignatureFile := LIni.ReadString('jevban', 'signatures', SignatureFile);
       BuiltinSignatures := LIni.ReadBool('jevban', 'builtin_signatures', BuiltinSignatures);
       SuspiciousScore := LIni.ReadInteger('jevban', 'suspicious_score', SuspiciousScore);
       Verbose := LIni.ReadBool('jevban', 'verbose', Verbose);
@@ -537,11 +503,11 @@ begin
       LUrlSet := Trim(LIni.ReadString('decider', 'url', '')) <> '';
       if LUrlSet then
         JevUrl := Trim(LIni.ReadString('decider', 'url', ''));
-      LocalModel := IniPath(LIni, 'decider', 'local_model', LocalModel);
+      LocalModel := LIni.ReadString('decider', 'local_model', LocalModel);
       if LIni.ReadString('decider', 'model_dir', '') <> '' then
-        ModelDir := BytesToPath(LIni.ReadString('decider', 'model_dir', ''));
+        ModelDir := LIni.ReadString('decider', 'model_dir', '');
       if LIni.ReadString('decider', 'llama_lib_dir', '') <> '' then
-        LlamaLibDir := BytesToPath(LIni.ReadString('decider', 'llama_lib_dir', ''));
+        LlamaLibDir := LIni.ReadString('decider', 'llama_lib_dir', '');
       Threads := LIni.ReadInteger('decider', 'threads', Threads);
       GpuLayers := LIni.ReadInteger('decider', 'gpu_layers', GpuLayers);
       CtxTokens := LIni.ReadInteger('decider', 'ctx', CtxTokens);

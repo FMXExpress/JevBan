@@ -6,14 +6,14 @@ BUILD    := build
 
 all: $(BUILD)/jevban
 
-$(BUILD)/jevban: *.pas *.inc jevban.dpr data/badpaths.txt
+$(BUILD)/jevban: *.pas version.inc jevban.lpr data/badpaths.txt
 	@mkdir -p $(BUILD)/units
-	$(FPC) $(FPCFLAGS) -FU$(BUILD)/units -o$(BUILD)/jevban jevban.dpr
+	$(FPC) $(FPCFLAGS) -FU$(BUILD)/units -o$(BUILD)/jevban jevban.lpr
 	cp data/badpaths.txt $(BUILD)/
 
-$(BUILD)/jevban_test: *.pas *.inc tests/jevban_test.dpr
+$(BUILD)/jevban_test: *.pas version.inc tests/jevban_test.lpr
 	@mkdir -p $(BUILD)/units
-	$(FPC) $(FPCFLAGS) -Fu. -Fi. -FU$(BUILD)/units -o$(BUILD)/jevban_test tests/jevban_test.dpr
+	$(FPC) $(FPCFLAGS) -Fu. -FU$(BUILD)/units -o$(BUILD)/jevban_test tests/jevban_test.lpr
 
 test: $(BUILD)/jevban $(BUILD)/jevban_test
 	cp tests/sample_access.log data/badpaths.txt $(BUILD)/

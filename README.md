@@ -603,40 +603,12 @@ To install a source build, copy the contents of `build/` (the binary, `badpaths.
 `lib*.so*` files) to `/opt/jevban` with `jevban.ini` and `jevban.service`, as in
 [Quick start](#quick-start).
 
-### With Delphi (Windows)
-
-The same sources build with Delphi 12 or 13, for Win32 and Win64. From a RAD Studio Command
-Prompt:
-
-```bat
-build-delphi.bat          :: build\win32\ and build\win64\, then the unit tests and the sample replay
-build-delphi.bat win64    :: one platform
-```
-
-To use the IDE instead, open `jevban.dpr` (or `tests\jevban_test.dpr`) and make sure the
-project's unit scope names include `System;System.Win;Winapi`.
-
-What differs from the Free Pascal build:
-
-- **HTTPS** goes through `THTTPClient` (WinHTTP): certificates are checked against the Windows
-  store, and no OpenSSL DLLs or `cacert.pem` are needed. `HTTPS_PROXY`, `HTTP_PROXY` and
-  `NO_PROXY` work as on Linux; without them, WinHTTP's proxy settings apply.
-- **Local models need Win64.** A model does not fit in a 32-bit process, so the Win32 build
-  refuses `mode = local` with a message; the rules and the hosted deciders work in both. Put
-  the llama.cpp DLLs (`ggml-base.dll`, `ggml-cpu.dll`, `ggml.dll`, `llama.dll`) next to the
-  64-bit `jevban.exe`.
-- **Text is bytes.** Log lines, JSON and command output are handled byte for byte, as on Free
-  Pascal (each byte in one `Char`; `Ban.Compat` converts at files, HTTP, processes and
-  standard output), so lengths, offsets and the signatures behave identically. File names
-  in `jevban.ini` are read as UTF-8.
-- Numbers and times print with `.` and `:` whatever the Windows locale.
-
 <details>
 <summary>Project layout</summary>
 
 | File | Purpose |
 |---|---|
-| `jevban.dpr` | Main loop, signals, `--test` and `--eval` |
+| `jevban.lpr` | Main loop, signals, `--test` and `--eval` |
 | `Ban.Config.pas` | `jevban.ini`, command line, provider presets |
 | `Ban.Tail.pas` | `tail -F` with rotation and wildcards |
 | `Ban.Apache.pas` | Access-log parser and decoding |
@@ -649,10 +621,6 @@ What differs from the Free Pascal build:
 | `Ban.Firewall.pas` | Firewall action presets and command runner |
 | `Ban.Net.pas` | IPv4/IPv6 addresses and CIDR ranges |
 | `Ban.Https.pas` | HTTP(S) client with verified TLS and proxy support |
-| `Ban.Json.pas` | JSON reader and writer (strict; always writes valid UTF-8) |
-| `Ban.Compat.pas` | What differs between Free Pascal and Delphi, and byte-exact text I/O |
-| `jevban.inc` | Compiler settings for both compilers, included by every unit |
-| `build-delphi.bat` | Delphi 12/13 build for Win32 and Win64 |
 | `data/badpaths.txt` | Known-bad path list |
 | `tests/` | Unit tests, sample and labelled logs, a mock decision server |
 

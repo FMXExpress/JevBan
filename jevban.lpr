@@ -7,13 +7,12 @@ program jevban;
    whether that client is attacking, and hands the ones that are to the
    firewall (iptables, nftables, ufw, firewalld, a fail2ban jail, netsh). *)
 
-{$I jevban.inc}
-{$IFDEF WINDOWS}{$APPTYPE CONSOLE}{$ENDIF}
+{$mode objfpc}{$H+}
 
 uses
   {$IFDEF UNIX}cthreads, BaseUnix,{$ENDIF}
-  {$IFDEF WINDOWS}{$IFDEF FPC}Windows{$ELSE}Winapi.Windows{$ENDIF},{$ENDIF}
-  SysUtils, Ban.Compat, Classes,
+  {$IFDEF WINDOWS}Windows,{$ENDIF}
+  SysUtils, Classes,
   Ban.Config, Ban.Tail, Ban.Engine, Ban.Jev;
 
 var
@@ -23,7 +22,6 @@ var
   Lines: TStringList;
   Line: string;
   Stopping: Boolean = False;
-  Stopped: Boolean = False;   { the daemon loop has saved its bans and run actionstop }
 
 {$IFDEF UNIX}
 procedure OnSignal(ASig: cint); cdecl;
@@ -44,30 +42,8 @@ begin
   FpSignal(SIGHUP, signalhandler(SIG_IGN));
 end;
 {$ELSE}
-(* Ctrl+C, Ctrl+Break, closing the console, logoff, shutdown: the same clean
-   stop. For the last three Windows ends the process as soon as this returns,
-   so it waits (Windows allows about 5 s) for the main loop to finish *)
-function OnConsoleCtrl(ACtrlType: DWORD): BOOL; stdcall;
-var
-  I: Integer;
-begin
-  if Stopping and ((ACtrlType = CTRL_C_EVENT) or (ACtrlType = CTRL_BREAK_EVENT)) then
-    ExitProcess(130);
-  Stopping := True;
-  DeciderAbort := True;
-  if (ACtrlType = CTRL_CLOSE_EVENT) or (ACtrlType = CTRL_LOGOFF_EVENT) or (ACtrlType = CTRL_SHUTDOWN_EVENT) then
-    for I := 1 to 45 do
-    begin
-      if Stopped then
-        Break;
-      Sleep(100);
-    end;
-  Result := True;
-end;
-
 procedure InstallSignals;
 begin
-  SetConsoleCtrlHandler(@OnConsoleCtrl, True);
 end;
 {$ENDIF}
 
@@ -106,19 +82,19 @@ var
 begin
   LText := Engine.DigestReport(Tailer.FileNames);
   if Cfg.DigestOut = '' then
-    WriteStdOut(LText)
+    Write(LText)
   else
   begin
     F := TFileStream.Create(Cfg.DigestOut, fmCreate);
     try
       if LText <> '' then
-        WriteStreamStr(F, LText);
+        F.WriteBuffer(LText[1], Length(LText));
     finally
       F.Free;
     end;
   end;
   { to standard error, so a report on standard output stays clean }
-  WriteLn(ErrOutput, Format('jevban: digest of %s, %d characters (about %d tokens)%s', [Tailer.FileNames,
+  WriteLn(StdErr, Format('jevban: digest of %s, %d characters (about %d tokens)%s', [Tailer.FileNames,
     Length(LText), Round(Length(LText) / 3.5), BoolToStr(Cfg.DigestOut <> '', ' -> ' + Cfg.DigestOut, '')]));
 end;
 
@@ -169,7 +145,7 @@ begin
     FpNice fails there with EINVAL. Threads started later (the decider worker,
     llama.cpp's pool) inherit it }
   if FpSetPriority(0, 0, Cfg.Nice) <> 0 then
-    WriteLn(ErrOutput, 'jevban: could not lower the priority (errno ', FpGetErrno, ')');
+    WriteLn(StdErr, 'jevban: could not lower the priority (errno ', FpGetErrno, ')');
   {$ENDIF}
   {$IFDEF WINDOWS}
   SetPriorityClass(GetCurrentProcess, BELOW_NORMAL_PRIORITY_CLASS);
@@ -201,7 +177,6 @@ begin
   end;
   Engine.Log('stopping: ' + Engine.Summary);
   Engine.Stop;
-  Stopped := True;
 end;
 
 begin
@@ -229,12 +204,12 @@ begin
     except
       on E: EArgumentException do
       begin
-        WriteLn(ErrOutput, 'jevban: ', E.Message);
+        WriteLn(StdErr, 'jevban: ', E.Message);
         ExitCode := 2;
       end;
       on E: Exception do
       begin
-        WriteLn(ErrOutput, 'jevban: ', E.ClassName, ': ', E.Message);
+        WriteLn(StdErr, 'jevban: ', E.ClassName, ': ', E.Message);
         ExitCode := 1;
       end;
     end;

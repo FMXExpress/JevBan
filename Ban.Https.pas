@@ -18,19 +18,14 @@ unit Ban.Https;
      EnableOpenSSL3 adds those names before the library is first loaded.
 
    On Windows, put libssl-3-x64.dll and libcrypto-3-x64.dll next to
-   jevban.exe, with cacert.pem for the trusted roots (the installer does).
+   jevban.exe, with cacert.pem for the trusted roots (the installer does). *)
 
-   Built with Delphi, none of that applies: THTTPClient (WinHTTP) verifies
-   certificates against the Windows store and needs no OpenSSL. HTTPS_PROXY,
-   HTTP_PROXY and NO_PROXY are honoured the same way; without them WinHTTP's
-   own proxy settings apply. *)
-
-{$I jevban.inc}
+{$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, Ban.Compat, Classes;
+  SysUtils, Classes;
 
 { GET AUrl into ADest (via ADest.part, so a broken download never looks
   finished), following up to 10 redirects. Raises on any failure. }
@@ -50,48 +45,7 @@ function HttpJson(const AMethod, AUrl, ABody: string; const AHeaders: array of s
 implementation
 
 uses
-  {$IFDEF FPC}
   ctypes, sockets, ssockets, sslbase, dynlibs, URIParser, fphttpclient, openssl, fpopenssl;
-  {$ELSE}
-  System.Net.URLClient, System.Net.HttpClient;
-  {$ENDIF}
-
-function NoProxyMatches(const AHost, AList: string): Boolean;
-var
-  LEntries: TStringList;
-  LEntry, LHost: string;
-begin
-  { NO_PROXY entries: '*', an exact host, or a domain suffix ('.corp' or
-    'corp' both match 'x.corp'); CIDR ranges are not interpreted }
-  Result := False;
-  LHost := LowerCase(AHost);
-  LEntries := TStringList.Create;
-  try
-    LEntries.CommaText := StringReplace(AList, ' ', '', [rfReplaceAll]);
-    for LEntry in LEntries do
-    begin
-      if LEntry = '' then
-        Continue;
-      if (LEntry = '*') or (LowerCase(LEntry) = LHost) then
-        Exit(True);
-      if (LEntry[1] = '.') and (Copy(LHost, Length(LHost) - Length(LEntry) + 1, MaxInt) = LowerCase(LEntry)) then
-        Exit(True);
-      if (LEntry[1] <> '.') and (Copy(LHost, Length(LHost) - Length(LEntry), MaxInt) = '.' + LowerCase(LEntry)) then
-        Exit(True);
-    end;
-  finally
-    LEntries.Free;
-  end;
-end;
-
-function EnvProxy(const AName: string): string;
-begin
-  Result := GetEnvironmentVariable(AName);
-  if Result = '' then
-    Result := GetEnvironmentVariable(LowerCase(AName));
-end;
-
-{$IFDEF FPC}
 
 type
   TSslSet1Host = function(ssl: PSSL; hostname: PAnsiChar): cint; cdecl;
@@ -178,11 +132,11 @@ begin
   if not InitSSLInterface then
     raise EInOutError.Create('OpenSSL is not available (need libssl 1.1 or 3; on Windows ' +
       'libssl-3-x64.dll + libcrypto-3-x64.dll next to the executable)');
-  @GSslSet1Host := GetProcedureAddress(SSLLibHandle, 'SSL_set1_host');
-  @GCtxDefaultPaths := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_set_default_verify_paths');
-  @GCtxLoadVerify := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_load_verify_locations');
-  @GErrString := GetProcedureAddress(SSLUtilHandle, 'ERR_error_string_n');
-  if not Assigned(GSslSet1Host) or not Assigned(GCtxDefaultPaths) then
+  Pointer(GSslSet1Host) := GetProcedureAddress(SSLLibHandle, 'SSL_set1_host');
+  Pointer(GCtxDefaultPaths) := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_set_default_verify_paths');
+  Pointer(GCtxLoadVerify) := GetProcedureAddress(SSLLibHandle, 'SSL_CTX_load_verify_locations');
+  Pointer(GErrString) := GetProcedureAddress(SSLUtilHandle, 'ERR_error_string_n');
+  if (GSslSet1Host = nil) or (GCtxDefaultPaths = nil) then
     raise EInOutError.Create('OpenSSL is too old for hostname verification (need 1.1.0 or newer)');
   GSslReady := True;
 end;
@@ -193,7 +147,7 @@ var
   LErr: culong;
 begin
   LErr := ErrGetError;
-  if (LErr = 0) or not Assigned(GErrString) then
+  if (LErr = 0) or (GErrString = nil) then
     Exit('');
   GErrString(LErr, @LBuf[0], SizeOf(LBuf));
   Result := string(PAnsiChar(@LBuf[0]));
@@ -255,7 +209,7 @@ begin
   (* Windows has no OpenSSL CA store: a release ships cacert.pem (Mozilla's
      roots, from curl.se) next to the executable *)
   LBundle := AnsiString(ExtractFilePath(ParamStr(0)) + 'cacert.pem');
-  if FileExists(LBundle) and Assigned(GCtxLoadVerify) and
+  if FileExists(LBundle) and (GCtxLoadVerify <> nil) and
      (GCtxLoadVerify(FCtx.CTX, PAnsiChar(LBundle), nil) <> 1) then
     Fail('could not load ' + LBundle);
   FCtx.SetVerify(SSL_VERIFY_PEER, nil);
@@ -319,16 +273,50 @@ begin
   FClient := TFPHTTPClient.Create(nil);
   FClient.AllowRedirect := False;   { followed in Get, so each hop gets a handler for its host }
   FClient.AddHeader('User-Agent', 'jevban/1.0');
-  FClient.OnGetSocketHandler := GetHandler;
-  LProxy := EnvProxy('HTTPS_PROXY');
+  FClient.OnGetSocketHandler := @GetHandler;
+  LProxy := GetEnvironmentVariable('HTTPS_PROXY');
+  if LProxy = '' then
+    LProxy := GetEnvironmentVariable('https_proxy');
   FHaveProxy := LProxy <> '';
   if FHaveProxy then
     FProxy := ParseURI(LProxy, 'http', 3128);
-  LProxy := EnvProxy('HTTP_PROXY');
+  LProxy := GetEnvironmentVariable('HTTP_PROXY');
+  if LProxy = '' then
+    LProxy := GetEnvironmentVariable('http_proxy');
   FHavePlainProxy := LProxy <> '';
   if FHavePlainProxy then
     FPlainProxy := ParseURI(LProxy, 'http', 3128);
-  FNoProxy := EnvProxy('NO_PROXY');
+  FNoProxy := GetEnvironmentVariable('NO_PROXY');
+  if FNoProxy = '' then
+    FNoProxy := GetEnvironmentVariable('no_proxy');
+end;
+
+function NoProxyMatches(const AHost, AList: string): Boolean;
+var
+  LEntries: TStringList;
+  LEntry, LHost: string;
+begin
+  { NO_PROXY entries: '*', an exact host, or a domain suffix ('.corp' or
+    'corp' both match 'x.corp'); CIDR ranges are not interpreted }
+  Result := False;
+  LHost := LowerCase(AHost);
+  LEntries := TStringList.Create;
+  try
+    LEntries.CommaText := StringReplace(AList, ' ', '', [rfReplaceAll]);
+    for LEntry in LEntries do
+    begin
+      if LEntry = '' then
+        Continue;
+      if (LEntry = '*') or (LowerCase(LEntry) = LHost) then
+        Exit(True);
+      if (LEntry[1] = '.') and (Copy(LHost, Length(LHost) - Length(LEntry) + 1, MaxInt) = LowerCase(LEntry)) then
+        Exit(True);
+      if (LEntry[1] <> '.') and (Copy(LHost, Length(LHost) - Length(LEntry), MaxInt) = '.' + LowerCase(LEntry)) then
+        Exit(True);
+    end;
+  finally
+    LEntries.Free;
+  end;
 end;
 
 procedure TDownloader.PickRoute(const AHost: string; ATls: Boolean);
@@ -382,10 +370,10 @@ begin
     Exit;
   FLastReport := GetTickCount64;
   if AContentLength > 0 then
-    WriteLn(ErrOutput, Format('[download]   %.2f / %.2f GB (%d%%)', [ACurrentPos / 1e9, AContentLength / 1e9,
+    WriteLn(StdErr, Format('[download]   %.2f / %.2f GB (%d%%)', [ACurrentPos / 1e9, AContentLength / 1e9,
       ACurrentPos * 100 div AContentLength]))
   else
-    WriteLn(ErrOutput, Format('[download]   %.2f GB', [ACurrentPos / 1e9]));
+    WriteLn(StdErr, Format('[download]   %.2f GB', [ACurrentPos / 1e9]));
 end;
 
 procedure TDownloader.Get(const AUrl: string; AStream: TStream; AVerbose: Boolean);
@@ -397,7 +385,7 @@ begin
   if AVerbose then
   begin
     FLastReport := GetTickCount64;
-    FClient.OnDataReceived := Progress;
+    FClient.OnDataReceived := @Progress;
   end;
   for LHop := 0 to 10 do
   begin
@@ -411,7 +399,7 @@ begin
     if LLocation = '' then
       raise EHTTPClient.CreateFmt('redirect without Location from %s', [LUrl]);
     if AVerbose then
-      WriteLn(ErrOutput, '[download]   -> ', Copy(LLocation, 1, 100));
+      WriteLn(StdErr, '[download]   -> ', Copy(LLocation, 1, 100));
     if not ResolveRelativeURI(LUrl, LLocation, LNext) then
       raise EHTTPClient.CreateFmt('bad redirect %s', [LLocation]);
     LUrl := LNext;
@@ -455,131 +443,6 @@ begin
   end;
 end;
 
-
-{$ELSE}
-
-(* Delphi: THTTPClient over WinHTTP. Bodies go out and come back as bytes, one
-   per Char (see Ban.Compat) *)
-type
-  TDownloader = class
-  private
-    FClient: THTTPClient;
-    FLastReport: QWord;
-    FVerbose: Boolean;
-    procedure Progress(const Sender: TObject; AContentLength, AReadCount: Int64; var AAbort: Boolean);
-    procedure PickRoute(const AUrl: string);
-  public
-    constructor Create;
-    destructor Destroy; override;
-    procedure Get(const AUrl: string; AStream: TStream; AVerbose: Boolean);
-    function Post(const AMethod, AUrl, ABody: string; const AHeaders: array of string;
-      ATimeoutMs: Integer; out AStatus: Integer): string;
-  end;
-
-constructor TDownloader.Create;
-begin
-  inherited Create;
-  FClient := THTTPClient.Create;
-  FClient.UserAgent := 'jevban/1.0';
-  FClient.HandleRedirects := True;
-  FClient.MaxRedirects := 10;
-end;
-
-destructor TDownloader.Destroy;
-begin
-  FClient.Free;
-  inherited Destroy;
-end;
-
-procedure TDownloader.PickRoute(const AUrl: string);
-var
-  LUri: TURI;
-  LProxy: string;
-begin
-  LUri := TURI.Create(AUrl);
-  if SameText(LUri.Scheme, 'https') then
-    LProxy := EnvProxy('HTTPS_PROXY')
-  else
-    LProxy := EnvProxy('HTTP_PROXY');
-  if (LProxy <> '') and not NoProxyMatches(LUri.Host, EnvProxy('NO_PROXY')) then
-  begin
-    if Pos('://', LProxy) = 0 then
-      LProxy := 'http://' + LProxy;
-    FClient.ProxySettings := TProxySettings.Create(LProxy);
-  end;
-end;
-
-procedure TDownloader.Progress(const Sender: TObject; AContentLength, AReadCount: Int64; var AAbort: Boolean);
-begin
-  if not FVerbose or (GetTickCount64 - FLastReport < 10000) then
-    Exit;
-  FLastReport := GetTickCount64;
-  if AContentLength > 0 then
-    WriteLn(ErrOutput, Format('[download]   %.2f / %.2f GB (%d%%)', [AReadCount / 1e9, AContentLength / 1e9,
-      AReadCount * 100 div AContentLength]))
-  else
-    WriteLn(ErrOutput, Format('[download]   %.2f GB', [AReadCount / 1e9]));
-end;
-
-procedure TDownloader.Get(const AUrl: string; AStream: TStream; AVerbose: Boolean);
-var
-  LResp: IHTTPResponse;
-begin
-  if not SameText(Copy(AUrl, 1, 8), 'https://') then
-    raise ENetHTTPClientException.Create('refusing plain HTTP for a download');
-  PickRoute(AUrl);
-  FVerbose := AVerbose;
-  FLastReport := GetTickCount64;
-  FClient.OnReceiveData := Progress;
-  LResp := FClient.Get(AUrl, AStream);
-  if LResp.StatusCode <> 200 then
-    raise ENetHTTPClientException.CreateFmt('HTTP %d from %s', [LResp.StatusCode, AUrl]);
-end;
-
-function TDownloader.Post(const AMethod, AUrl, ABody: string; const AHeaders: array of string;
-  ATimeoutMs: Integer; out AStatus: Integer): string;
-var
-  LReq: IHTTPRequest;
-  LResp: IHTTPResponse;
-  LBody: TBytesStream;
-  LOut: TMemoryStream;
-  I: Integer;
-begin
-  PickRoute(AUrl);
-  FClient.ConnectionTimeout := ATimeoutMs;
-  FClient.SendTimeout := ATimeoutMs;
-  FClient.ResponseTimeout := ATimeoutMs;
-  LBody := nil;
-  LOut := TMemoryStream.Create;
-  try
-    LReq := FClient.GetRequest(UpperCase(AMethod), AUrl);
-    LReq.AddHeader('Accept', 'application/json');
-    if ABody <> '' then
-    begin
-      LReq.AddHeader('Content-Type', 'application/json');
-      LBody := TBytesStream.Create(StrToBytes(ABody));
-      LReq.SourceStream := LBody;
-    end;
-    I := 0;
-    while I + 1 <= High(AHeaders) do
-    begin
-      LReq.AddHeader(AHeaders[I], AHeaders[I + 1]);
-      Inc(I, 2);
-    end;
-    LResp := FClient.Execute(LReq, LOut);
-    AStatus := LResp.StatusCode;
-    if LOut.Size > 0 then
-      Result := BytesToStr(LOut.Memory^, Integer(LOut.Size))
-    else
-      Result := '';
-  finally
-    LOut.Free;
-    LBody.Free;
-  end;
-end;
-
-{$ENDIF}
-
 function HttpPostJson(const AUrl, ABody: string; const AHeaders: array of string;
   ATimeoutMs: Integer; out AStatus: Integer): string;
 var
@@ -613,7 +476,7 @@ var
   LStream: TFileStream;
 begin
   if AVerbose then
-    WriteLn(ErrOutput, '[download] ', AUrl);
+    WriteLn(StdErr, '[download] ', AUrl);
   ForceDirectories(ExtractFileDir(ADest));
   LPart := ADest + '.part';
   LDl := TDownloader.Create;

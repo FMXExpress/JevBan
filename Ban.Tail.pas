@@ -13,12 +13,12 @@ unit Ban.Tail;
    line's Objects[] entry), so files with different columns can be followed
    together. Opening at the end, the last header before it is looked up. *)
 
-{$I jevban.inc}
+{$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, Ban.Compat, Classes, StrUtils, Contnrs, Ban.Apache, Ban.LogFormats {$IFDEF UNIX}, BaseUnix{$ENDIF};
+  SysUtils, Classes, StrUtils, Contnrs, Ban.Apache, Ban.LogFormats {$IFDEF UNIX}, BaseUnix{$ENDIF};
 
 type
   TTailFile = class
@@ -146,11 +146,17 @@ begin
 end;
 
 function TTailFile.ReadAt(AFrom: Int64; ASize: Integer): string;
+var
+  LGot: Integer;
 begin
   Result := '';
   if (ASize <= 0) or (FileSeek(Handle, AFrom, fsFromBeginning) <> AFrom) then
     Exit;
-  Result := FileReadStr(Handle, ASize);
+  SetLength(Result, ASize);
+  LGot := FileRead(Handle, Result[1], ASize);
+  if LGot < 0 then
+    LGot := 0;
+  SetLength(Result, LGot);
 end;
 
 function TTailFile.StartLayout(AEnd: Int64): string;
@@ -212,7 +218,7 @@ const
 var
   LPos, LStart, LFound: Int64;
   LBuf: string;
-  I, P: Integer;
+  LGot, I, P: Integer;
 begin
   Result := '';
   LPos := AEnd;
@@ -220,10 +226,12 @@ begin
   while (LPos > 0) and (LFound < 0) do
   begin
     if LPos > CScanChunk then LStart := LPos - CScanChunk else LStart := 0;
+    SetLength(LBuf, LPos - LStart + COverlap);
     FileSeek(Handle, LStart, fsFromBeginning);
-    LBuf := FileReadStr(Handle, LPos - LStart + COverlap);
-    if LBuf = '' then
+    LGot := FileRead(Handle, LBuf[1], Length(LBuf));
+    if LGot <= 0 then
       Break;
+    SetLength(LBuf, LGot);
     { the last "#Fields:" that starts a line; one at the chunk's very start is
       judged with the chunk before it, which overlaps it }
     P := 0;
@@ -239,10 +247,12 @@ begin
   end;
   if LFound < 0 then
     Exit;
+  SetLength(LBuf, 8192);
   FileSeek(Handle, LFound, fsFromBeginning);
-  LBuf := FileReadStr(Handle, 8192);
-  if LBuf = '' then
+  LGot := FileRead(Handle, LBuf[1], Length(LBuf));
+  if LGot <= 0 then
     Exit;
+  SetLength(LBuf, LGot);
   I := Pos(#10, LBuf);
   if I > 0 then
     SetLength(LBuf, I - 1);
@@ -281,7 +291,7 @@ end;
 
 function TTailFile.ReadNew(ALines: TStrings; AMaxBytes: Integer): Boolean;
 var
-  LBuf: array[0..CChunk - 1] of Byte;   { bytes, in Delphi too (see Ban.Compat) }
+  LBuf: array[0..CChunk - 1] of Char;
   LGot, LTotal, I, LStart: Integer;
   LLine: string;
 begin
@@ -298,9 +308,9 @@ begin
     Inc(LTotal, LGot);
     LStart := 0;
     for I := 0 to LGot - 1 do
-      if LBuf[I] = 10 then
+      if LBuf[I] = #10 then
       begin
-        LLine := BytesToStr(LBuf[LStart], I - LStart);
+        SetString(LLine, PChar(@LBuf[LStart]), I - LStart);
         LLine := Partial + LLine;
         Partial := '';
         if (LLine <> '') and (LLine[Length(LLine)] = #13) then
@@ -316,7 +326,7 @@ begin
       end;
     if LStart < LGot then
     begin
-      LLine := BytesToStr(LBuf[LStart], LGot - LStart);
+      SetString(LLine, PChar(@LBuf[LStart]), LGot - LStart);
       if Length(Partial) < CMaxLine then
         Partial := Partial + LLine;
     end;

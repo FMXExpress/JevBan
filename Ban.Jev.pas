@@ -29,12 +29,12 @@ unit Ban.Jev;
    state, never into a question; the readout is a single option letter, so
    the worst a crafted line can do is argue for a lower probability. *)
 
-{$I jevban.inc}
+{$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, Ban.Compat, Classes, Math, StrUtils, Ban.Json, DateUtils;
+  SysUtils, Classes, Math, StrUtils, fpjson, jsonparser, DateUtils;
 
 type
   { one client in a batch: the inputs, then the answer }
