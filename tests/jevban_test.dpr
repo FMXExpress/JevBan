@@ -312,11 +312,11 @@ begin
     Check(JsonNodesFast(CFallback[I]) = '', 'json scanner leaves to fpjson: ' + CFallback[I]);
   (* raw UTF-8 is kept byte for byte (Apache logs it as \xhh, and ApacheEscape
      does the same after); fpjson turns it into '?' and stray bytes *)
-  F := JsonNodesFast('{"u":"caf' + #$C3#$A9 + ' ' + #$E2#$82#$AC + '"}');
-  Check(Pos('|u|s|caf' + #$C3#$A9 + ' ' + #$E2#$82#$AC, F) > 0, 'json scanner keeps raw UTF-8');
+  F := JsonNodesFast('{"u":"caf' + Chr($C3) + Chr($A9) + ' ' + Chr($E2) + Chr($82) + Chr($AC) + '"}');
+  Check(Pos('|u|s|caf' + Chr($C3) + Chr($A9) + ' ' + Chr($E2) + Chr($82) + Chr($AC), F) > 0, 'json scanner keeps raw UTF-8');
   { and writes \u escapes above ASCII as UTF-8, where fpjson gives one ANSI byte or '?' }
   F := JsonNodesFast('{"u":"caf\u00e9 \u20ac"}');
-  Check(Pos('|u|s|caf' + #$C3#$A9 + ' ' + #$E2#$82#$AC, F) > 0, 'json scanner decodes \u to UTF-8');
+  Check(Pos('|u|s|caf' + Chr($C3) + Chr($A9) + ' ' + Chr($E2) + Chr($82) + Chr($AC), F) > 0, 'json scanner decodes \u to UTF-8');
 end;
 
 procedure TestApacheEscape;
@@ -622,17 +622,17 @@ begin
     D.Free;
   end;
   D := GetJSON('"\u00e9\ud83d\ude00"');
-  Check(D.AsString = #$C3#$A9#$F0#$9F#$98#$80, 'json: \u escapes become UTF-8 bytes');
+  Check(D.AsString = Chr($C3) + Chr($A9) + Chr($F0) + Chr($9F) + Chr($98) + Chr($80), 'json: \u escapes become UTF-8 bytes');
   D.Free;
-  D := TJSONString.Create(#1'"'#$C3#$A9);
-  Check(D.AsJSON = '"\u0001\"' + #$C3#$A9 + '"', 'json: UTF-8 written as it is, controls escaped');
+  D := TJSONString.Create(#1'"' + Chr($C3) + Chr($A9));
+  Check(D.AsJSON = '"\u0001\"' + Chr($C3) + Chr($A9) + '"', 'json: UTF-8 written as it is, controls escaped');
   D.Free;
   { invalid UTF-8: a lone continuation byte, a cut sequence, an overlong '/', a surrogate, raw Latin-1 }
-  Check(JSONEscape('a'#$80'b'#$E2#$82'c'#$C0#$AF#$ED#$A0#$80#$E9't'#$F0#$9F#$98#$80) =
-    'a\u0080b\u00e2\u0082c\u00c0\u00af\u00ed\u00a0\u0080\u00e9t' + #$F0#$9F#$98#$80,
-    'json: bytes that are not UTF-8 are escaped: ' + JSONEscape('a'#$80'b'#$E2#$82'c'#$C0#$AF#$ED#$A0#$80#$E9't'));
-  D := GetJSON('"' + JSONEscape(#$FF#$C3#$A9) + '"');
-  Check(D.AsString = #$C3#$BF#$C3#$A9, 'json: an escaped byte reads back as its Latin-1 character');
+  Check(JSONEscape('a' + Chr($80) + 'b' + Chr($E2) + Chr($82) + 'c' + Chr($C0) + Chr($AF) + Chr($ED) + Chr($A0) + Chr($80) + Chr($E9) + 't' + Chr($F0) + Chr($9F) + Chr($98) + Chr($80)) =
+    'a\u0080b\u00e2\u0082c\u00c0\u00af\u00ed\u00a0\u0080\u00e9t' + Chr($F0) + Chr($9F) + Chr($98) + Chr($80),
+    'json: bytes that are not UTF-8 are escaped: ' + JSONEscape('a' + Chr($80) + 'b' + Chr($E2) + Chr($82) + 'c' + Chr($C0) + Chr($AF) + Chr($ED) + Chr($A0) + Chr($80) + Chr($E9) + 't'));
+  D := GetJSON('"' + JSONEscape(Chr($FF) + Chr($C3) + Chr($A9)) + '"');
+  Check(D.AsString = Chr($C3) + Chr($BF) + Chr($C3) + Chr($A9), 'json: an escaped byte reads back as its Latin-1 character');
   D.Free;
   O := TJSONObject.Create(['s', 'x', 'i', 5, 'b', True, 'n', Int64(3000000000), 'p', 0.25, 'q', 0.1,
     'o', TJSONObject.Create(['k', TJSONArray.Create([1, 'two'])])]);
@@ -827,7 +827,7 @@ begin
   { Python's json.dumps(s, ensure_ascii=False) }
   Check(PyJsonStr('a"b\c') = '"a\"b\\c"', 'json quotes and backslash: ' + PyJsonStr('a"b\c'));
   Check(PyJsonStr('x'#10#9#1'y') = '"x\n\t\u0001y"', 'json controls: ' + PyJsonStr('x'#10#9#1'y'));
-  Check(PyJsonStr('caf'#$C3#$A9) = '"caf'#$C3#$A9'"', 'json keeps utf-8');
+  Check(PyJsonStr('caf' + Chr($C3) + Chr($A9)) = '"caf' + Chr($C3) + Chr($A9) + '"', 'json keeps utf-8');
   Check(FindLocalModel('flash-9b', LInfo) and (LInfo.FileName = 'OpenJev-Flash-9B-Q4_K_M.gguf') and
     SameValue(LInfo.T, 1.07), 'flash-9b entry');
   Check(FindLocalModel('27B-Q8', LInfo) and (LInfo.Size = 28595763520) and SameValue(LInfo.NoulT, 1.829074), '27b-q8 entry');

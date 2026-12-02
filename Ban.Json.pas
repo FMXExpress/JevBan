@@ -350,7 +350,7 @@ var
 begin
   { most strings need nothing }
   I := 1;
-  while (I <= Length(AText)) and (AText[I] >= ' ') and (AText[I] < #$80) and (AText[I] <> '"') and
+  while (I <= Length(AText)) and (AText[I] >= ' ') and (Ord(AText[I]) < $80) and (AText[I] <> '"') and
     (AText[I] <> '\') do
     Inc(I);
   if I > Length(AText) then
@@ -376,7 +376,7 @@ begin
       else
         PutU(Ord(C));
       end
-    else if C < #$80 then
+    else if Ord(C) < $80 then
       Put(C)
     else if Ord(C) > $FF then
       PutU(Ord(C))
