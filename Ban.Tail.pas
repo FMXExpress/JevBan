@@ -407,7 +407,8 @@ begin
            new u_exYYMMDD.log every day and keeps the old ones forever, so
            u_ex*.log would otherwise hold a handle on years of logs, and a
            daemon running for months would gain one file a day *)
-        if (LRec.Time <> -1) and (Now - FileDateToDateTime(LRec.Time) > 1) and
+        if {$IFDEF FPC}(LRec.Time <> -1) and (Now - FileDateToDateTime(LRec.Time) > 1){$ELSE}
+           (Now - LRec.TimeStamp > 1){$ENDIF} and
            ((I < 0) or (TTailFile(FFiles.Objects[I]).Position >= LRec.Size)) then
           Continue;   { not Seen: one we were following is let go below }
         if I < 0 then
