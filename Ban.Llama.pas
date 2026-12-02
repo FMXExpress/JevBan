@@ -7,20 +7,33 @@ unit Ban.Llama;
 
    Record layouts are copied from memagent's Mem.Llama, which pins them to
    LLAMA_TAG and checks them against the sizes the C compiler reported; the
-   release ships libraries built from that tag. *)
+   release ships libraries built from that tag.
 
-{$mode objfpc}{$H+}
-{$packrecords C}
+   64-bit only: the layouts below are the 64-bit ones, and a model does not
+   fit in a 32-bit process anyway. A 32-bit build compiles, and LlamaLoad
+   refuses with a message (the rules and hosted deciders still work). *)
+
+{$I jevban.inc}
+{$IFDEF FPC}
+  {$packrecords C}
+{$ELSE}
+  {$ALIGN 8}{$MINENUMSIZE 4}
+{$ENDIF}
 
 interface
 
 uses
-  SysUtils, Math, DynLibs, ctypes;
+  SysUtils, Ban.Compat, Math, {$IFDEF FPC}DynLibs, ctypes{$ELSE}Winapi.Windows{$ENDIF};
 
 const
   LLAMA_TAG = 'b11985';
 
 type
+  {$IFNDEF FPC}
+  csize_t = NativeUInt;
+  TLibHandle = HMODULE;
+  PInt32 = ^Int32;
+  {$ENDIF}
   PLlamaModel = Pointer;
   PLlamaContext = Pointer;
   PLlamaVocab = Pointer;
@@ -130,6 +143,26 @@ function LlamaLibNames: TStringArray;
 
 implementation
 
+{$IFNDEF FPC}
+const
+  NilHandle = 0;
+
+function GetProcedureAddress(AHandle: TLibHandle; const AName: string): Pointer;
+begin
+  Result := GetProcAddress(AHandle, PChar(AName));
+end;
+
+function LoadLibrary(const APath: string): TLibHandle;
+begin
+  Result := Winapi.Windows.LoadLibrary(PChar(APath));
+end;
+
+function GetLoadErrorStr: string;
+begin
+  Result := SysErrorMessage(GetLastError);
+end;
+{$ENDIF}
+
 var
   GHandles: array of TLibHandle;
   GLoaded: Boolean;
@@ -147,9 +180,11 @@ begin
   {$endif}
 end;
 
-{$if (SizeOf(TLlamaModelParams) <> 80) or (SizeOf(TLlamaContextParams) <> 168) or (SizeOf(TLlamaBatch) <> 56)}
-  {$error Ban.Llama record layout does not match llama.h}
-{$endif}
+{$IF SizeOf(Pointer) = 8}
+{$IF (SizeOf(TLlamaModelParams) <> 80) or (SizeOf(TLlamaContextParams) <> 168) or (SizeOf(TLlamaBatch) <> 56)}
+  {$MESSAGE ERROR 'Ban.Llama record layout does not match llama.h'}
+{$IFEND}
+{$IFEND}
 
 procedure LlamaMaskFpu;
 begin
@@ -160,22 +195,28 @@ end;
 procedure LlamaLoad(const ADir: string);
 var
   LName, LPath, LMissing: string;
+  LNames: TStringArray;
   H, LLlama: TLibHandle;
   LoadAll: TGgmlLoadAll;
 
-  procedure Bind(var AProc; const ASym: string);
+  { AProc: the address of a procedure variable (@@llama_x) }
+  procedure Bind(AProc: PPointer; const ASym: string);
   begin
-    Pointer(AProc) := GetProcedureAddress(LLlama, ASym);
-    if Pointer(AProc) = nil then
+    AProc^ := GetProcedureAddress(LLlama, ASym);
+    if AProc^ = nil then
       LMissing := LMissing + ' ' + ASym;
   end;
 
 begin
   if GLoaded then
     Exit;
+  if SizeOf(Pointer) <> 8 then
+    raise Exception.Create('local models need the 64-bit jevban (a model does not fit in a 32-bit process); ' +
+      'use mode = rules or a hosted provider');
   LlamaMaskFpu;
   LLlama := NilHandle;
-  for LName in LlamaLibNames do
+  LNames := LlamaLibNames;
+  for LName in LNames do
   begin
     if ADir <> '' then
       LPath := IncludeTrailingPathDelimiter(ADir) + LName
@@ -185,7 +226,7 @@ begin
     if H = NilHandle then
     begin
       { a static or merged build only ships libllama }
-      if LName <> LlamaLibNames[High(LlamaLibNames)] then
+      if LName <> LNames[High(LNames)] then
         Continue;
       raise Exception.CreateFmt('cannot load %s (%s)', [LPath, GetLoadErrorStr]);
     end;
@@ -194,23 +235,23 @@ begin
     LLlama := H;
   end;
   LMissing := '';
-  Bind(llama_backend_init, 'llama_backend_init');
-  Bind(llama_log_set, 'llama_log_set');
-  Bind(llama_model_default_params, 'llama_model_default_params');
-  Bind(llama_context_default_params, 'llama_context_default_params');
-  Bind(llama_model_load_from_file, 'llama_model_load_from_file');
-  Bind(llama_model_free, 'llama_model_free');
-  Bind(llama_init_from_model, 'llama_init_from_model');
-  Bind(llama_free, 'llama_free');
-  Bind(llama_model_get_vocab, 'llama_model_get_vocab');
-  Bind(llama_model_desc, 'llama_model_desc');
-  Bind(llama_vocab_n_tokens, 'llama_vocab_n_tokens');
-  Bind(llama_tokenize, 'llama_tokenize');
-  Bind(llama_batch_get_one, 'llama_batch_get_one');
-  Bind(llama_decode, 'llama_decode');
-  Bind(llama_get_memory, 'llama_get_memory');
-  Bind(llama_memory_clear, 'llama_memory_clear');
-  Bind(llama_get_logits_ith, 'llama_get_logits_ith');
+  Bind(@@llama_backend_init, 'llama_backend_init');
+  Bind(@@llama_log_set, 'llama_log_set');
+  Bind(@@llama_model_default_params, 'llama_model_default_params');
+  Bind(@@llama_context_default_params, 'llama_context_default_params');
+  Bind(@@llama_model_load_from_file, 'llama_model_load_from_file');
+  Bind(@@llama_model_free, 'llama_model_free');
+  Bind(@@llama_init_from_model, 'llama_init_from_model');
+  Bind(@@llama_free, 'llama_free');
+  Bind(@@llama_model_get_vocab, 'llama_model_get_vocab');
+  Bind(@@llama_model_desc, 'llama_model_desc');
+  Bind(@@llama_vocab_n_tokens, 'llama_vocab_n_tokens');
+  Bind(@@llama_tokenize, 'llama_tokenize');
+  Bind(@@llama_batch_get_one, 'llama_batch_get_one');
+  Bind(@@llama_decode, 'llama_decode');
+  Bind(@@llama_get_memory, 'llama_get_memory');
+  Bind(@@llama_memory_clear, 'llama_memory_clear');
+  Bind(@@llama_get_logits_ith, 'llama_get_logits_ith');
   if LMissing <> '' then
     raise Exception.Create('llama.cpp library is not ' + LLAMA_TAG + '-compatible, missing:' + LMissing);
   (* a build with GGML_BACKEND_DL ships one CPU library per instruction set
@@ -223,7 +264,7 @@ begin
     if Assigned(LoadAll) then
     begin
       if ADir <> '' then
-        LoadAll(PAnsiChar(AnsiString(ExcludeTrailingPathDelimiter(ADir))))
+        LoadAll(PAnsiChar(PathToUtf8(ExcludeTrailingPathDelimiter(ADir))))
       else
         LoadAll(nil);
       Break;

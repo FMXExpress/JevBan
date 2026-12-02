@@ -7,19 +7,24 @@ unit Ban.Hash;
    short probe chains); FNV-1a hashing. Keys are any length, values are
    objects, freed by the map when OwnsObjects is set. *)
 
-{$mode objfpc}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils;
+  SysUtils, Ban.Compat;
 
 type
+  { named: Delphi does not assign between two separately declared "array of" types }
+  TStrMapKeys = array of string;
+  TStrMapValues = array of TObject;
+  TStrMapHashes = array of QWord;
+
   TStrMap = class
   private
-    FKeys: array of string;
-    FValues: array of TObject;
-    FHashes: array of QWord;   { 0 = empty slot }
+    FKeys: TStrMapKeys;
+    FValues: TStrMapValues;
+    FHashes: TStrMapHashes;   { 0 = empty slot }
     FCount, FMask: Integer;
     FOwns: Boolean;
     function Slot(const AKey: string; AHash: QWord): Integer;
@@ -45,6 +50,9 @@ function HashStr(const S: string): QWord;
 
 implementation
 
+{ FNV-1a wraps around by design: no overflow or range checks in here }
+{$IFOPT Q+}{$DEFINE BAN_HASH_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE BAN_HASH_R}{$R-}{$ENDIF}
 function HashStr(const S: string): QWord;
 var
   I: Integer;
@@ -53,13 +61,13 @@ begin
   for I := 1 to Length(S) do
   begin
     Result := Result xor Ord(S[I]);
-    {$PUSH}{$Q-}{$R-}
     Result := Result * QWord($100000001B3);
-    {$POP}
   end;
   if Result = 0 then
     Result := 1;
 end;
+{$IFDEF BAN_HASH_Q}{$Q+}{$ENDIF}
+{$IFDEF BAN_HASH_R}{$R+}{$ENDIF}
 
 constructor TStrMap.Create(AOwnsObjects: Boolean; ACapacity: Integer);
 var
@@ -119,9 +127,9 @@ end;
 
 procedure TStrMap.Grow;
 var
-  LKeys: array of string;
-  LValues: array of TObject;
-  LHashes: array of QWord;
+  LKeys: TStrMapKeys;
+  LValues: TStrMapValues;
+  LHashes: TStrMapHashes;
   I, J, N: Integer;
 begin
   LKeys := FKeys;

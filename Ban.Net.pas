@@ -6,12 +6,12 @@ unit Ban.Net;
    IpToStr re-printed it, so a log line can never smuggle shell text into an
    action. *)
 
-{$mode objfpc}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes;
+  SysUtils, Ban.Compat, Classes;
 
 type
   TIpAddr = record

@@ -17,12 +17,12 @@ unit Ban.LogFormats;
    Every value is escaped as Apache escapes "%r" (ApacheEscape), so the rest of
    jevban never sees a raw quote or control byte. *)
 
-{$mode objfpc}{$H+}
+{$I jevban.inc}
 
 interface
 
 uses
-  SysUtils, Classes, DateUtils, fpjson, jsonparser, Ban.Net, Ban.Apache;
+  SysUtils, Ban.Compat, Classes, DateUtils, Ban.Json, Ban.Net, Ban.Apache;
 
 type
   { the columns of a W3C Extended log, from its "#Fields:" header }
@@ -255,7 +255,7 @@ function JScan(const S: string; var D: TJDoc): Boolean;
 var
   P, N: Integer;
 
-  procedure Ws; inline;
+  procedure Ws; {$IFDEF FPC}inline;{$ENDIF}   { Delphi does not inline a nested routine that uses outer variables }
   begin
     while (P <= N) and (S[P] in [' ', #9, #10, #13]) do
       Inc(P);
@@ -625,13 +625,13 @@ begin
   S := D.Nodes[K].Text;
   if D.Nodes[K].Kind = 'n' then
   begin
-    if not TryStrToFloat(S, F, DefaultFormatSettings) then
+    if not TryStrToFloat(S, F, InvariantFormat) then
       Exit;
   end
   else
   begin
     if (S <> '') and (S[1] in ['0'..'9']) and (Pos('/', S) = 0) and (Pos('-', S) = 0) and
-       TryStrToFloat(S, F, DefaultFormatSettings) then
+       TryStrToFloat(S, F, InvariantFormat) then
       { nginx $msec: "1730368811.123" }
     else
     begin
@@ -645,13 +645,18 @@ begin
   Result := Trunc(F);
 end;
 
+{$IFDEF FPC}
 threadvar
   GDoc: TJDoc;   { reused: its node strings and array grow once }
+{$ENDIF}
 
 function ParseJsonLine(const ALine: string; out E: TAccessEntry): Boolean;
 var
   LReq, LHeaders: Integer;
   LIp, LMethod, LUri, LQuery, LProto, LRequest: string;
+  {$IFNDEF FPC}
+  GDoc: TJDoc;   { Delphi never frees the strings of a thread variable: one per call }
+  {$ENDIF}
 begin
   Result := False;
   E := Default(TAccessEntry);
@@ -741,8 +746,8 @@ begin
   begin
     LText := D.Nodes[I].Text;
     { a number by its value: the scanner keeps it as written, fpjson prints a float its own way }
-    if (D.Nodes[I].Kind = 'n') and TryStrToFloat(LText, F, DefaultFormatSettings) then
-      LText := FloatToStr(F, DefaultFormatSettings) + ' ' + IntToStr(StrToIntDef(LText, -1));
+    if (D.Nodes[I].Kind = 'n') and TryStrToFloat(LText, F, InvariantFormat) then
+      LText := FloatToStr(F, InvariantFormat) + ' ' + IntToStr(StrToIntDef(LText, -1));
     Result := Result + Format('%d|%s|%s|%s' + #10, [D.Nodes[I].Parent, D.Nodes[I].Key, D.Nodes[I].Kind, LText]);
   end;
 end;

@@ -4,10 +4,11 @@ program jevban_test;
    signatures, and the Jev request/response shapes. Exit code 1 on any
    failure. *)
 
-{$mode objfpc}{$H+}
+{$I jevban.inc}
+{$IFDEF WINDOWS}{$APPTYPE CONSOLE}{$ENDIF}
 
 uses
-  SysUtils, Classes, Math, fpjson, jsonparser,
+  SysUtils, Ban.Compat, Classes, Math, {$IFDEF FPC}fpjson, jsonparser,{$ENDIF} Ban.Json,
   Ban.Net, Ban.Apache, Ban.Signatures, Ban.Jev, Ban.Local, Ban.Config, Ban.BadPaths, Ban.LogFormats, Ban.Tail, Ban.Hash, Ban.Digest;
 
 var
@@ -178,7 +179,7 @@ const
     LS := TStringList.Create;
     try
       LS.Text := AText;
-      LS.SaveToFile(LPath);
+      SaveLines(LS, LPath);
     finally
       LS.Free;
     end;
@@ -434,17 +435,18 @@ begin
 end;
 
 procedure TestSignatures;
+const
+  LExpect: array[0..14] of Integer = (
+    0, 0, 0, 0,          { googlebot, a visitor, a 404 }
+    10, 10, 6, 6,        { .env, .git, wp-config.php.bak, phpmyadmin }
+    10, 10, 20, 10, 6,   { thinkphp, traversal, sqli + sqlmap, jndi, binary }
+    10, 3);              { .env from localhost, wp-login }
 var
   S: TSignatureSet;
   Lines: TStringList;
   E: TAccessEntry;
   Tags: TStringList;
   I, LScore: Integer;
-  LExpect: array[0..14] of Integer = (
-    0, 0, 0, 0,          { googlebot, a visitor, a 404 }
-    10, 10, 6, 6,        { .env, .git, wp-config.php.bak, phpmyadmin }
-    10, 10, 20, 10, 6,   { thinkphp, traversal, sqli + sqlmap, jndi, binary }
-    10, 3);              { .env from localhost, wp-login }
 
   function MinScore(AIdx: Integer): Integer;
   begin
@@ -465,7 +467,7 @@ begin
       '"Mozilla/5.0 (Windows NT 10.0) Chrome/130"', E);
     Tags.Clear;
     Check(S.Score(E, Tags) = 0, 'an ordinary request is no injection: ' + Tags.CommaText);
-    Lines.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'sample_access.log');
+    LoadLines(Lines, ExtractFilePath(ParamStr(0)) + 'sample_access.log');
     Check(Lines.Count = 15, 'sample lines');
     for I := 0 to Lines.Count - 1 do
     begin
@@ -499,7 +501,7 @@ begin
     F.Add('10 url secret-admin ^/my-hidden-admin');
     F.Add('');
     F.Add('5	agent bad-bot BadBot/\d');
-    F.SaveToFile(LPath);
+    SaveLines(F, LPath);
   finally
     F.Free;
   end;
@@ -515,6 +517,166 @@ begin
     S.Free;
     DeleteFile(LPath);
   end;
+end;
+
+procedure TestJson;
+const
+  CText = '{"a":1,"b":[true,false,null],"c":"x\"y\\z\n","d":{},"e":[],"f":-0.5}';
+  (* valid JSON that fpjson and Ban.Json must read the same (Free Pascal only:
+     fpjson is the reference); floats are compared by value below. ASCII
+     only: fpjson's strings are UTF8String, and without a widestring manager
+     (jevban has none) it turned every non-ASCII byte into '?', and it drops
+     \u0000. Ban.Json keeps bytes as they are (checked above) *)
+  CDocs: array[0..5] of string = (
+    '{"a":1,"b":[true,false,null],"c":"x\"y\\z\n\t\r\b\f\/"}',
+    '"A~\u0001 caf"',
+    '[[[]],{},{"k":{"k":{"k":[1,-2,3000000000]}}}]',
+    '{"ua":"Mozilla/5.0 (X11; Linux x86_64)","q":"a=1&b=%2e"}',
+    '  [ 1 , "two" , { "three" : 3 } ]  ',
+    '-123');
+  CBad: array[0..13] of string = ('{"a":1,"a":2}', '[1,]', '{"a" 1}', '"\ud83d"', '"\ude00x"', '"abc', '1 2', '',
+    'tru', '01', '"a'#1'b"', '{a:1}', '[1.]', '"\x41"');
+var
+  D: TJSONData;
+  O: TJSONObject;
+  A: TJSONArray;
+  X: TJSONData;
+  I: Integer;
+  {$IFDEF FPC}
+  F: fpjson.TJSONData;
+  {$ENDIF}
+
+  function Fails(const AText: string): Boolean;
+  begin
+    Result := False;
+    try
+      GetJSON(AText).Free;
+    except
+      on E: EJSON do
+        Result := True;
+    end;
+  end;
+
+  function Norm(const AText: string): string;
+  var
+    LD: TJSONData;
+  begin
+    LD := GetJSON(AText);
+    try
+      Result := LD.AsJSON;
+    finally
+      LD.Free;
+    end;
+  end;
+
+  {$IFDEF FPC}
+  { fpjson's tree written the way Ban.Json writes (its own AsJSON mangles non-ASCII) }
+  function FpDump(AData: fpjson.TJSONData): string;
+  var
+    K: Integer;
+  begin
+    case AData.JSONType of
+      fpjson.jtString: Result := '"' + JSONEscape(AData.AsString) + '"';
+      fpjson.jtNumber: Result := AData.AsString;
+      fpjson.jtBoolean: Result := LowerCase(AData.AsString);
+      fpjson.jtNull: Result := 'null';
+      fpjson.jtArray:
+        begin
+          Result := '[';
+          for K := 0 to AData.Count - 1 do
+            Result := Result + BoolToStr(K > 0, ',', '') + FpDump(AData.Items[K]);
+          Result := Result + ']';
+        end;
+      fpjson.jtObject:
+        begin
+          Result := '{';
+          for K := 0 to AData.Count - 1 do
+            Result := Result + BoolToStr(K > 0, ',', '') + '"' + JSONEscape(fpjson.TJSONObject(AData).Names[K]) + '":' +
+              FpDump(AData.Items[K]);
+          Result := Result + '}';
+        end;
+    else
+      Result := '?';
+    end;
+  end;
+  {$ENDIF}
+
+begin
+  D := GetJSON(CText);
+  try
+    Check(D.AsJSON = CText, 'json: compact round trip');
+    O := TJSONObject(D);
+    Check((O.Get('a', 0) = 1) and (O.Get('a', '') = '') and (O.Get('c', '') = 'x"y\z'#10) and
+      (O.Get('zz', 'd') = 'd') and (O.Get('c', 7) = 7) and not O.Get('a', False), 'json: Get by type, as fpjson');
+    Check(SameValue(O.Get('f', 0.0), -0.5) and (O.Get('f', Int64(0)) = -1) or (O.Get('f', Int64(0)) = 0),
+      'json: float');
+    Check((O.Arrays['b'].Count = 3) and O.Arrays['b'].Items[2].IsNull and O.Arrays['b'].Items[0].AsBoolean,
+      'json: arrays');
+    Check((O.FindPath('d') <> nil) and (O.FindPath('a.x') = nil) and (O.FindPath('zz') = nil), 'json: FindPath');
+    X := O.Extract('b');
+    Check((O.Find('b') = nil) and (X.Count = 3) and (O.Count = 5), 'json: Extract');
+    X.Free;
+    O.Delete('e');
+    Check((O.Count = 4) and (O.Names[3] = 'f'), 'json: Delete keeps the order');
+  finally
+    D.Free;
+  end;
+  D := GetJSON('"\u00e9\ud83d\ude00"');
+  Check(D.AsString = #$C3#$A9#$F0#$9F#$98#$80, 'json: \u escapes become UTF-8 bytes');
+  D.Free;
+  D := TJSONString.Create(#1'"'#$C3#$A9);
+  Check(D.AsJSON = '"\u0001\"' + #$C3#$A9 + '"', 'json: UTF-8 written as it is, controls escaped');
+  D.Free;
+  { invalid UTF-8: a lone continuation byte, a cut sequence, an overlong '/', a surrogate, raw Latin-1 }
+  Check(JSONEscape('a'#$80'b'#$E2#$82'c'#$C0#$AF#$ED#$A0#$80#$E9't'#$F0#$9F#$98#$80) =
+    'a\u0080b\u00e2\u0082c\u00c0\u00af\u00ed\u00a0\u0080\u00e9t' + #$F0#$9F#$98#$80,
+    'json: bytes that are not UTF-8 are escaped: ' + JSONEscape('a'#$80'b'#$E2#$82'c'#$C0#$AF#$ED#$A0#$80#$E9't'));
+  D := GetJSON('"' + JSONEscape(#$FF#$C3#$A9) + '"');
+  Check(D.AsString = #$C3#$BF#$C3#$A9, 'json: an escaped byte reads back as its Latin-1 character');
+  D.Free;
+  O := TJSONObject.Create(['s', 'x', 'i', 5, 'b', True, 'n', Int64(3000000000), 'p', 0.25, 'q', 0.1,
+    'o', TJSONObject.Create(['k', TJSONArray.Create([1, 'two'])])]);
+  try
+    Check(O.AsJSON = '{"s":"x","i":5,"b":true,"n":3000000000,"p":0.25,"q":0.1,"o":{"k":[1,"two"]}}',
+      'json: built from values: ' + O.AsJSON);
+    Check(O.FormatJSON([foSingleLineArray, foSingleLineObject, foSkipWhiteSpace]) = O.AsJSON, 'json: compact format');
+    O.Add('i', 'replaced');
+    Check((O.Count = 7) and (O.Get('i', '') = 'replaced'), 'json: Add replaces');
+  finally
+    O.Free;
+  end;
+  O := TJSONObject.Create(['a', 1, 'b', TJSONArray.Create([1, 2])]);
+  Check(O.FormatJSON = '{'#10'  "a": 1,'#10'  "b": ['#10'    1,'#10'    2'#10'  ]'#10'}', 'json: FormatJSON');
+  A := O.Arrays['b'];
+  A.Remove(A.Items[0]);
+  Check(O.AsJSON = '{"a":1,"b":[2]}', 'json: Remove');
+  O.Free;
+  for I := Low(CBad) to High(CBad) do
+    Check(Fails(CBad[I]), 'json: not JSON is refused: ' + CBad[I]);
+  Check(Fails(StringOfChar('[', 600) + StringOfChar(']', 600)), 'json: nesting is bounded');
+  {$IFDEF FPC}
+  for I := Low(CDocs) to High(CDocs) do
+  begin
+    F := fpjson.GetJSON(CDocs[I]);
+    try
+      Check(Norm(CDocs[I]) = FpDump(F), 'json: reads as fpjson does: ' + CDocs[I] + ' ' + Norm(CDocs[I]) + ' ' + FpDump(F));
+    finally
+      F.Free;
+    end;
+  end;
+  F := fpjson.GetJSON('[1.5,-0.001,1e3,2E-2,123456.789]');
+  D := GetJSON('[1.5,-0.001,1e3,2E-2,123456.789]');
+  try
+    for I := 0 to 4 do
+      Check(TJSONArray(D).Items[I].AsFloat = fpjson.TJSONArray(F).Items[I].AsFloat, 'json: float as fpjson');
+  finally
+    D.Free;
+    F.Free;
+  end;
+  {$ELSE}
+  I := Length(CDocs);
+  Check(I > 0, 'json: documents');
+  {$ENDIF}
 end;
 
 procedure TestRetryAfter;
@@ -812,6 +974,7 @@ begin
   TestApache;
   TestLogFormats;
   TestJsonScanner;
+  TestJson;
   TestApacheEscape;
   TestDigest;
   TestTailLayout;
