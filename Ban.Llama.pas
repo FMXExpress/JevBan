@@ -23,7 +23,7 @@ unit Ban.Llama;
 interface
 
 uses
-  SysUtils, Ban.Compat, Math, {$IFDEF FPC}DynLibs, ctypes{$ELSE}Winapi.Windows{$ENDIF};
+  SysUtils, Ban.Compat, Math{$IFDEF FPC}, DynLibs, ctypes{$ENDIF};
 
 const
   LLAMA_TAG = 'b11985';
@@ -31,7 +31,7 @@ const
 type
   {$IFNDEF FPC}
   csize_t = NativeUInt;
-  TLibHandle = HMODULE;
+  TLibHandle = NativeUInt;   { HMODULE; Winapi.Windows stays out of the interface (its PSingle is another type) }
   PInt32 = ^Int32;
   {$ENDIF}
   PLlamaModel = Pointer;
@@ -146,6 +146,9 @@ function LlamaLibNames: TStringArray;
 implementation
 
 {$IFNDEF FPC}
+uses
+  Winapi.Windows;
+
 const
   NilHandle = 0;
 
