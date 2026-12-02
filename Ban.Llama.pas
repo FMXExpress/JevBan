@@ -136,6 +136,8 @@ var
   llama_memory_clear: procedure(AMem: PLlamaMemory; AData: Boolean); cdecl;
   llama_get_logits_ith: function(ACtx: PLlamaContext; AIdx: Int32): PSingle; cdecl;
 
+{ raises in a 32-bit build, where no model fits: call it before downloading one }
+procedure LlamaCheckArch;
 { loads the libraries from ADir ('' = the loader's search path); raises }
 procedure LlamaLoad(const ADir: string);
 procedure LlamaMaskFpu;
@@ -192,6 +194,13 @@ begin
   SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
 end;
 
+procedure LlamaCheckArch;
+begin
+  if SizeOf(Pointer) <> 8 then
+    raise Exception.Create('local models need the 64-bit jevban (a model does not fit in a 32-bit process); ' +
+      'use mode = rules or a hosted provider');
+end;
+
 procedure LlamaLoad(const ADir: string);
 var
   LName, LPath, LMissing: string;
@@ -210,9 +219,7 @@ var
 begin
   if GLoaded then
     Exit;
-  if SizeOf(Pointer) <> 8 then
-    raise Exception.Create('local models need the 64-bit jevban (a model does not fit in a 32-bit process); ' +
-      'use mode = rules or a hosted provider');
+  LlamaCheckArch;
   LlamaMaskFpu;
   LLlama := NilHandle;
   LNames := LlamaLibNames;

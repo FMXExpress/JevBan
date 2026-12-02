@@ -39,7 +39,7 @@ interface
 
 uses
   SysUtils, Ban.Compat, Classes, Math, Contnrs, SyncObjs, Ban.Json,
-  Ban.Net, Ban.Hash, Ban.Apache, Ban.LogFormats, Ban.Digest, Ban.Cloudflare, Ban.Signatures, Ban.BadPaths, Ban.Jev, Ban.Local, Ban.Firewall, Ban.Config;
+  Ban.Net, Ban.Hash, Ban.Apache, Ban.LogFormats, Ban.Digest, Ban.Cloudflare, Ban.Signatures, Ban.BadPaths, Ban.Jev, Ban.Local, Ban.Firewall, Ban.Config, Ban.Llama;
 
 const
   { --eval labels }
@@ -1406,6 +1406,7 @@ begin
   end
   else if FCfg.Mode = 'local' then
   try
+    LlamaCheckArch;   { before the download: a 32-bit build must not fetch 5.6 GB it cannot use }
     LPath := EnsureLocalModel(FCfg.LocalModel, FCfg.ModelDir, Log);
     Log('loading ' + LPath);
     LLocal := TLocalJudge.Create(LPath, FCfg.LlamaLibDir, FCfg.Threads, FCfg.GpuLayers, FCfg.CtxTokens);
